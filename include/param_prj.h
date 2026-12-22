@@ -90,10 +90,11 @@
   PARAM_ENTRY(CAT_CONTACT, udcsw, "V", 0, 1000, 330, 32)                       \
   PARAM_ENTRY(CAT_CONTACT, cruiselight, ONOFF, 0, 1, 0, 33)                    \
   PARAM_ENTRY(CAT_CONTACT, errlights, ERRLIGHTS, 0, 255, 0, 34)                \
-  PARAM_ENTRY(CAT_COMM, CAN3Speed, CAN3SPD, 0, 3, 0, 77) /* RX7: 3=250k */  \
-  /* RX7: CAN1/CAN2 speed, read at power-up only */                           \
+  /* RX7: CAN1/CAN2 speed, read at power-up only. Listed before CAN3 so the */ \
+  /* Communication tab reads CAN1, CAN2, CAN3 */                               \
   PARAM_ENTRY(CAT_COMM, CAN1Speed, CAN12SPD, 0, 4, 2, 305)                     \
   PARAM_ENTRY(CAT_COMM, CAN2Speed, CAN12SPD, 0, 4, 2, 306)                     \
+  PARAM_ENTRY(CAT_COMM, CAN3Speed, CAN3SPD, 0, 3, 0, 77) /* RX7: 3=250k */  \
   PARAM_ENTRY(CAT_CHARGER, BattCap, "kWh", 0.1, 250, 22, 38)                   \
   PARAM_ENTRY(CAT_CHARGER, Voltspnt, "V", 0, 1000, 395, 40)                    \
   PARAM_ENTRY(CAT_CHARGER, Pwrspnt, "W", 0, 12000, 1500, 41)                   \
