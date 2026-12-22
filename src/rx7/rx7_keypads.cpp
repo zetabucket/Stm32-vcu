@@ -1,0 +1,173 @@
+/*
+ * RX-7 FD EV: Grayhill J1939 keypads on CAN3. See include/rx7/rx7_keypads.h.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+#include "rx7/rx7_keypads.h"
+
+#include <libopencm3/cm3/nvic.h>
+#include <libopencm3/stm32/f1/nvic.h>
+
+#include "CANSPI.h"
+#include "params.h"
+
+namespace Rx7Keypads {
+
+namespace {
+
+struct Frame {
+  uint32_t id;
+  uint8_t dlc;
+  uint8_t d[8];
+};
+
+// Single producer (CAN3 interrupt), single consumer (10 ms task).
+const uint8_t RING = 32;  // 2 keypads x 2 frames per 50 ms leaves lots of room
+Frame ring[RING];
+volatile uint8_t head = 0, tail = 0;
+volatile uint16_t overflows = 0;
+
+gh_keypad_t kp[2];
+CanHardware *body = nullptr;
+uint32_t nowMs = 0;
+bool active = false;
+uint8_t bodyCounter = 0;
+uint16_t lastBodyKeys = 0xFFFF;
+
+bool Enabled() {
+  return Param::GetInt(Param::KpEnable) == 1 && Param::GetInt(Param::CAN3Speed) == 3;
+}
+
+void Can3Send(uint32_t id, const uint8_t d[8]) {
+  uCAN_MSG m;
+  m.frame.idType = dEXTENDED_CAN_MSG_ID_2_0B;
+  m.frame.id = id;
+  m.frame.dlc = 8;
+  m.frame.data0 = d[0]; m.frame.data1 = d[1]; m.frame.data2 = d[2]; m.frame.data3 = d[3];
+  m.frame.data4 = d[4]; m.frame.data5 = d[5]; m.frame.data6 = d[6]; m.frame.data7 = d[7];
+  // The CAN3 interrupt also talks to the MCP25625 over SPI: keep it out
+  // while we load a transmit buffer. A frame that arrives meanwhile leaves
+  // the EXTI line pending and is read as soon as the interrupt is enabled.
+  nvic_disable_irq(NVIC_EXTI15_10_IRQ);
+  CANSPI_Transmit(&m);
+  nvic_enable_irq(NVIC_EXTI15_10_IRQ);
+}
+
+void SendLeds(gh_keypad_t *k, int which) {
+  uint32_t id;
+  uint8_t d[8];
+  gh_build_leds(k, which, VCU_SA, &id, d);
+  Can3Send(id, d);
+}
+
+void SendBrightness(gh_keypad_t *k) {
+  uint32_t id;
+  uint8_t d[8];
+  gh_build_brightness(k, VCU_SA, &id, d);
+  Can3Send(id, d);
+}
+
+// Until the vehicle logic owns the LEDs: centre LED on while a key is
+// accepted as pressed, so the bench can see what the VCU sees.
+void FeedbackLeds(gh_keypad_t *k) {
+  uint16_t v = gh_valid(k);
+  for (int i = 0; i < GH_NUM_KEYS; i++)
+    gh_set_led(k, i, GH_LED_OFF, (v >> i) & 1 ? GH_LED_ON : GH_LED_OFF, GH_LED_OFF);
+}
+
+void SendBody(uint16_t keys) {
+  uint8_t d[8] = {0};
+  const gh_keypad_t *k = &kp[1];
+  d[0] = keys & 0xFF;
+  d[1] = (keys >> 8) & 0x0F;
+  d[2] = (k->link & 0x03) | (((k->stuck | k->err) != 0) ? 0x04 : 0);
+  d[3] = bodyCounter++ & 0x0F;
+  body->Send(BODY_FRAME_ID, d, 8);
+}
+
+void Publish() {
+  Param::SetInt(Param::Kp1Link, kp[0].link);
+  Param::SetInt(Param::Kp1Keys, gh_valid(&kp[0]));
+  Param::SetInt(Param::Kp1Bad, kp[0].stuck | kp[0].err);
+  Param::SetInt(Param::Kp2Link, kp[1].link);
+  Param::SetInt(Param::Kp2Keys, gh_valid(&kp[1]));
+  Param::SetInt(Param::Kp2Bad, kp[1].stuck | kp[1].err);
+}
+
+}  // namespace
+
+void Init(CanHardware *bodyCan) {
+  gh_cfg_t c1 = {(uint8_t)Param::GetInt(Param::Kp1Addr),
+                 (uint32_t)Param::GetInt(Param::Kp1NameId), KP1_TIMEOUT_MS};
+  gh_cfg_t c2 = {(uint8_t)Param::GetInt(Param::Kp2Addr),
+                 (uint32_t)Param::GetInt(Param::Kp2NameId), KP2_TIMEOUT_MS};
+  body = bodyCan;
+  gh_init(&kp[0], &c1);
+  gh_init(&kp[1], &c2);
+  head = tail = 0;
+  lastBodyKeys = 0xFFFF;
+  active = Enabled();
+  Publish();
+}
+
+void OnCan3Frame(uint32_t id, bool extended, const uint8_t data[8], uint8_t dlc) {
+  if (!active || !extended)
+    return;
+  uint8_t next = (uint8_t)((head + 1) % RING);
+  if (next == tail) {
+    overflows++;
+    return;
+  }
+  Frame &f = ring[head];
+  f.id = id;
+  f.dlc = dlc & 0x0F;
+  for (int i = 0; i < 8; i++)
+    f.d[i] = data[i];
+  head = next;
+}
+
+void Task10Ms() {
+  if (!active)
+    return;
+  nowMs += 10;
+
+  while (tail != head) {
+    const Frame &f = ring[tail];
+    if (!gh_rx(&kp[0], f.id, f.d, f.dlc, nowMs))
+      gh_rx(&kp[1], f.id, f.d, f.dlc, nowMs);
+    tail = (uint8_t)((tail + 1) % RING);
+  }
+  gh_tick(&kp[0], nowMs);
+  gh_tick(&kp[1], nowMs);
+  FeedbackLeds(&kp[0]);
+  FeedbackLeds(&kp[1]);
+
+  // Spread CAN3 transmits so the MCP25625's three buffers never fill:
+  // each keypad gets its two LED frames every 100 ms, brightness every 1 s.
+  uint32_t slot = (nowMs / 10) % 100;
+  switch (slot % 10) {
+  case 0: SendLeds(&kp[0], 0); break;
+  case 1: SendLeds(&kp[0], 1); break;
+  case 5: SendLeds(&kp[1], 0); break;
+  case 6: SendLeds(&kp[1], 1); break;
+  case 3: if (slot == 3) SendBrightness(&kp[0]); break;
+  case 8: if (slot == 8) SendBrightness(&kp[1]); break;
+  default: break;
+  }
+
+  // Keypad 2 to the PDMs: every 50 ms, and at once when a key changes.
+  uint16_t keys = gh_valid(&kp[1]);
+  if (body && (slot % 5 == 2 || keys != lastBodyKeys)) {
+    SendBody(keys);
+    lastBodyKeys = keys;
+  }
+
+  Publish();
+}
+
+gh_keypad_t *Keypad(int n) { return &kp[n ? 1 : 0]; }
+
+}  // namespace Rx7Keypads

@@ -90,7 +90,7 @@
   PARAM_ENTRY(CAT_CONTACT, udcsw, "V", 0, 1000, 330, 32)                       \
   PARAM_ENTRY(CAT_CONTACT, cruiselight, ONOFF, 0, 1, 0, 33)                    \
   PARAM_ENTRY(CAT_CONTACT, errlights, ERRLIGHTS, 0, 255, 0, 34)                \
-  PARAM_ENTRY(CAT_COMM, CAN3Speed, CAN3SPD, 0, 2, 0, 77)                       \
+  PARAM_ENTRY(CAT_COMM, CAN3Speed, CAN3SPD, 0, 3, 0, 77) /* RX7: 3=250k */  \
   PARAM_ENTRY(CAT_CHARGER, BattCap, "kWh", 0.1, 250, 22, 38)                   \
   PARAM_ENTRY(CAT_CHARGER, Voltspnt, "V", 0, 1000, 395, 40)                    \
   PARAM_ENTRY(CAT_CHARGER, Pwrspnt, "W", 0, 12000, 1500, 41)                   \
@@ -161,6 +161,12 @@
   PARAM_ENTRY(CAT_PWM, DC_MinTemp, "", 1, 100, 0, 144)                         \
   PARAM_ENTRY(CAT_PWM, DC_MaxSOC, "", 1, 100, 10, 145)                         \
   PARAM_ENTRY(CAT_PWM, DC_MinSOC, "", 1, 100, 0, 146)                          \
+  /* RX7: Grayhill J1939 keypads on CAN3 (needs CAN3Speed = 3, 250k) */       \
+  PARAM_ENTRY(CAT_RX7KP, KpEnable, ONOFF, 0, 1, 0, 300)                        \
+  PARAM_ENTRY(CAT_RX7KP, Kp1Addr, "", 0, 253, 138, 301)                        \
+  PARAM_ENTRY(CAT_RX7KP, Kp2Addr, "", 0, 253, 128, 302)                        \
+  PARAM_ENTRY(CAT_RX7KP, Kp1NameId, "", 0, 2097151, 0, 303)                    \
+  PARAM_ENTRY(CAT_RX7KP, Kp2NameId, "", 0, 2097151, 0, 304)                    \
   VALUE_ENTRY(version, VERSTR, 2000)                                           \
   VALUE_ENTRY(opmode, OPMODES, 2002)                                           \
   VALUE_ENTRY(chgtyp, CHGTYPS, 2003)                                           \
@@ -267,7 +273,14 @@
   VALUE_ENTRY(DMA_TxComplete, ONOFF, 2120)                                     \
   VALUE_ENTRY(DMA_RxTimeout, "", 2121)                                         \
   VALUE_ENTRY(DMA_ConsecFail, "", 2122)                                        \
-  VALUE_ENTRY(HTM_State, "", 2123)
+  VALUE_ENTRY(HTM_State, "", 2123)                                            \
+  /* RX7: keypad status */                                                    \
+  VALUE_ENTRY(Kp1Link, KPLINK, 2300)                                          \
+  VALUE_ENTRY(Kp1Keys, "", 2301)                                              \
+  VALUE_ENTRY(Kp1Bad, "", 2302)                                               \
+  VALUE_ENTRY(Kp2Link, KPLINK, 2303)                                          \
+  VALUE_ENTRY(Kp2Keys, "", 2304)                                              \
+  VALUE_ENTRY(Kp2Bad, "", 2305)
 
 // Next value Id: 2124
 
@@ -345,7 +358,8 @@
   "6=Elcon"
 #define CHGCTRL "0=Enable, 1=Disable, 2=Timer"
 #define CHGINT "0=Unused, 1=i3LIM, 2=Chademo, 3=CPC, 4=Foccci"
-#define CAN3SPD "0=k33.3, 1=k500, 2=k100"
+#define CAN3SPD "0=k33.3, 1=k500, 2=k100, 3=k250" // RX7: 3=k250
+#define KPLINK "0=Init, 1=OK, 2=Lost, 3=WrongUnit" // RX7
 #define TRNMODES "0=Manual, 1=Auto"
 #define CAT_AIRCON "Air Conditioning"
 #define CAN_DEV "0=CAN1, 1=CAN2"
@@ -354,6 +368,7 @@
 #define CAT_CONTACT "Contactor Control"
 #define CAT_TEST "Testing"
 #define CAT_COMM "Communication"
+#define CAT_RX7KP "RX7 Keypads" // RX7
 #define CAT_SETUP "General Setup"
 #define CAT_CLOCK "RTC Module"
 #define CAT_HEATER "Heater Module"

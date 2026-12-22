@@ -25,6 +25,7 @@
 #include "BMW_E39.h"
 #include "BMW_E65.h"
 #include "CANSPI.h"
+#include "MCP2515.h" // RX7: CANINTF wake flag in the CAN3 ISR
 #include "CPC.h"
 #include "Can_OBD2.h"
 #include "Can_OI.h"
@@ -81,6 +82,7 @@
 #include "notused.h"
 #include "outlanderCharger.h"
 #include "outlanderinverter.h"
+#include "rx7/rx7_keypads.h" // RX7
 #include "param_save.h"
 #include "params.h"
 #include "preheater.h"
@@ -667,6 +669,7 @@ static void Ms10Task(void) {
   selectedVehicle->Task10Ms();
   selectedDCDC->Task10Ms();
   selectedShifter->Task10Ms();
+  Rx7Keypads::Task10Ms(); // RX7: J1939 keypads on CAN3
   if (opmode == MOD_CHARGE) {
     selectedCharger->Task10Ms();
   } else if (Param::GetInt(Param::chargemodes) == ChargeModes::Leaf_PDM) {
@@ -1197,6 +1200,14 @@ void Param::Change(Param::PARAM_NUM paramNum) {
   case Param::CAN3Speed:
     CANSPI_Initialize(); // init the MCP25625 on CAN3
     CANSPI_ENRx_IRQ();   // init CAN3 Rx IRQ
+    Rx7Keypads::Init(canInterface[0]); // RX7
+    break;
+  case Param::KpEnable: // RX7: keypad settings
+  case Param::Kp1Addr:
+  case Param::Kp2Addr:
+  case Param::Kp1NameId:
+  case Param::Kp2NameId:
+    Rx7Keypads::Init(canInterface[0]);
     break;
   case Param::Tim3_Presc:
   case Param::Tim3_Period:
@@ -1317,19 +1328,34 @@ extern "C" void tim4_isr(void) { scheduler->Run(); }
 
 extern "C" void exti15_10_isr(void) // CAN3 MCP25625 interruppt
 {
+  // RX7: clear the EXTI line first, then read until both receive buffers
+  // are empty. Reading a buffer clears its flag, so a frame that lands
+  // after the last read pulls INT low again and gives a new interrupt
+  // (the line is falling-edge triggered).
+  // Upstream read one buffer per interrupt and then cleared both flags,
+  // losing the second frame, and tested an uninitialised message when the
+  // read found nothing.
+  exti_reset_request(EXTI15);
   uCAN_MSG rxMessage;
-  uint32_t canData[2];
-  if (CANSPI_receive(&rxMessage)) {
+  for (int n = 0; n < 8 && CANSPI_receive(&rxMessage); n++) {
+    uint32_t canData[2];
     canData[0] = (rxMessage.frame.data0 | rxMessage.frame.data1 << 8 |
                   rxMessage.frame.data2 << 16 | rxMessage.frame.data3 << 24);
     canData[1] = (rxMessage.frame.data4 | rxMessage.frame.data5 << 8 |
                   rxMessage.frame.data6 << 16 | rxMessage.frame.data7 << 24);
+    bool ext = rxMessage.frame.idType == dEXTENDED_CAN_MSG_ID_2_0B;
+    if (!ext &&
+        ((rxMessage.frame.id == 0x108) || (rxMessage.frame.id == 0x109)))
+      selectedChargeInt->DecodeCAN(rxMessage.frame.id, canData);
+    const uint8_t d[8] = {rxMessage.frame.data0, rxMessage.frame.data1,
+                          rxMessage.frame.data2, rxMessage.frame.data3,
+                          rxMessage.frame.data4, rxMessage.frame.data5,
+                          rxMessage.frame.data6, rxMessage.frame.data7};
+    Rx7Keypads::OnCan3Frame(rxMessage.frame.id, ext, d, rxMessage.frame.dlc);
   }
-  // can cast this to uint32_t[2]. dont be an idiot! * pointer
-  CANSPI_CLR_IRQ();           // Clear Rx irqs in mcp25625
-  exti_reset_request(EXTI15); // clear irq
-  if ((rxMessage.frame.id == 0x108) || (rxMessage.frame.id == 0x109))
-    selectedChargeInt->DecodeCAN(rxMessage.frame.id, canData);
+  // Only the wake-up flag is cleared by hand: clearing the receive flags
+  // here could throw away a frame that arrived after the last read.
+  MCP2515_Bit_Modify(MCP2515_CANINTF, 0x40, 0x00);
 }
 
 extern "C" void rtc_isr(void) {
@@ -1405,6 +1431,7 @@ int main(void) {
 
   CANSPI_Initialize(); // init the MCP25625 on CAN3
   CANSPI_ENRx_IRQ();   // init CAN3 Rx IRQ
+  Rx7Keypads::Init(canInterface[0]); // RX7: keypads on CAN3, body frame on CAN1
 
   LinBus l(USART1, 19200);
   lin = &l;

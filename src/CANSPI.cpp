@@ -160,6 +160,19 @@ void CANSPI_Initialize(void) {
     MCP2515_Write_Byte(MCP2515_CNF3, 0x87);
   }
 
+  // RX7: 250 kbit/s for the J1939 keypads. 16 MHz crystal, BRP 1 -> 250 ns
+  // time quantum, 16 TQ per bit: sync 1, prop 7, PS1 6, PS2 2, SJW 1.
+  // Sample point 87.5 %, single sample, as SAE J1939-11 asks.
+  // The filters above only pass standard frames (EXIDE = 0), so RXB0 is set
+  // to receive every frame, and to roll over into RXB1 when it is full so two
+  // frames back to back are both kept.
+  if (Param::GetInt(Param::CAN3Speed) == 3) {
+    MCP2515_Write_Byte(MCP2515_CNF1, 0x01);
+    MCP2515_Write_Byte(MCP2515_CNF2, 0xAE);
+    MCP2515_Write_Byte(MCP2515_CNF3, 0x01);
+    MCP2515_Bit_Modify(MCP2515_RXB0CTRL, 0x64, 0x64); // RXM = 11, BUKT = 1
+  }
+
   if (Param::GetInt(Param::CAN3Speed) == 0) {
     MCP2515_Write_Byte(MCP2515_CNF1, 0x4E); // 33kbps at 16HMz xtal.
     MCP2515_Write_Byte(MCP2515_CNF2, 0xe5);
