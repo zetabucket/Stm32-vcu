@@ -91,6 +91,9 @@
   PARAM_ENTRY(CAT_CONTACT, cruiselight, ONOFF, 0, 1, 0, 33)                    \
   PARAM_ENTRY(CAT_CONTACT, errlights, ERRLIGHTS, 0, 255, 0, 34)                \
   PARAM_ENTRY(CAT_COMM, CAN3Speed, CAN3SPD, 0, 3, 0, 77) /* RX7: 3=250k */  \
+  /* RX7: CAN1/CAN2 speed, read at power-up only */                           \
+  PARAM_ENTRY(CAT_COMM, CAN1Speed, CAN12SPD, 0, 4, 2, 305)                     \
+  PARAM_ENTRY(CAT_COMM, CAN2Speed, CAN12SPD, 0, 4, 2, 306)                     \
   PARAM_ENTRY(CAT_CHARGER, BattCap, "kWh", 0.1, 250, 22, 38)                   \
   PARAM_ENTRY(CAT_CHARGER, Voltspnt, "V", 0, 1000, 395, 40)                    \
   PARAM_ENTRY(CAT_CHARGER, Pwrspnt, "W", 0, 12000, 1500, 41)                   \
@@ -359,6 +362,7 @@
 #define CHGCTRL "0=Enable, 1=Disable, 2=Timer"
 #define CHGINT "0=Unused, 1=i3LIM, 2=Chademo, 3=CPC, 4=Foccci"
 #define CAN3SPD "0=k33.3, 1=k500, 2=k100, 3=k250" // RX7: 3=k250
+#define CAN12SPD "0=k125, 1=k250, 2=k500, 3=k800, 4=k1000" // RX7
 #define KPLINK "0=Init, 1=OK, 2=Lost, 3=WrongUnit" // RX7
 #define TRNMODES "0=Manual, 1=Auto"
 #define CAT_AIRCON "Air Conditioning"

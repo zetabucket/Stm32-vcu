@@ -1401,8 +1401,11 @@ int main(void) {
 
   Terminal t(USART3, TermCmds, false, true, !Param::GetBool(Param::UseRS232));
   //   FunctionPointerCallback canCb(CanCallback, SetCanFilters);
-  Stm32Can c(CAN1, CanHardware::Baud500);
-  Stm32Can c2(CAN2, CanHardware::Baud500, true);
+  // RX7: CAN1/CAN2 speed from parameters (default 500k). Applied here at
+  // power-up only, never live: re-timing CAN1 while running would cut the
+  // inverter link. Change it, save, then power-cycle the VCU.
+  Stm32Can c(CAN1, (CanHardware::baudrates)Param::GetInt(Param::CAN1Speed));
+  Stm32Can c2(CAN2, (CanHardware::baudrates)Param::GetInt(Param::CAN2Speed), true);
   FunctionPointerCallback cb(CanCallback, SetCanFilters);
   Stm32Can *CanMapDev = &c;
   if (Param::GetInt(Param::CanMapCan) == 0) {
