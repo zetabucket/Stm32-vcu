@@ -78,6 +78,34 @@ void FeedbackLeds(gh_keypad_t *k) {
     gh_set_led(k, i, GH_LED_OFF, (v >> i) & 1 ? GH_LED_ON : GH_LED_OFF, GH_LED_OFF);
 }
 
+// Bench test (KpTest = 1): each new press of a key steps that key's three
+// amber LEDs through a fixed sequence, so every LED and every key can be
+// checked by hand. Keys are numbered by gh_valid() bit, LEDs left/centre/right.
+const uint8_t TEST_STEPS = 6;
+const uint8_t testPattern[TEST_STEPS][3] = {
+  {GH_LED_OFF, GH_LED_OFF, GH_LED_OFF},
+  {GH_LED_ON, GH_LED_OFF, GH_LED_OFF},     // left
+  {GH_LED_OFF, GH_LED_ON, GH_LED_OFF},     // centre
+  {GH_LED_OFF, GH_LED_OFF, GH_LED_ON},     // right
+  {GH_LED_ON, GH_LED_ON, GH_LED_ON},       // all on
+  {GH_LED_BLINK, GH_LED_BLINK, GH_LED_BLINK}, // all blinking
+};
+uint8_t testStep[2][GH_NUM_KEYS];
+uint16_t testPrev[2];
+
+void TestLeds(int n) {
+  gh_keypad_t *k = &kp[n];
+  uint16_t v = gh_valid(k);
+  uint16_t pressed = v & ~testPrev[n];  // new presses only
+  testPrev[n] = v;
+  for (int i = 0; i < GH_NUM_KEYS; i++) {
+    if ((pressed >> i) & 1)
+      testStep[n][i] = (uint8_t)((testStep[n][i] + 1) % TEST_STEPS);
+    const uint8_t *p = testPattern[testStep[n][i]];
+    gh_set_led(k, i, p[0], p[1], p[2]);
+  }
+}
+
 void SendBody(uint16_t keys) {
   uint8_t d[8] = {0};
   const gh_keypad_t *k = &kp[1];
@@ -108,6 +136,11 @@ void Init(CanHardware *bodyCan) {
   gh_init(&kp[0], &c1);
   gh_init(&kp[1], &c2);
   head = tail = 0;
+  for (int n = 0; n < 2; n++) {
+    testPrev[n] = 0;
+    for (int i = 0; i < GH_NUM_KEYS; i++)
+      testStep[n][i] = 0;
+  }
   lastBodyKeys = 0xFFFF;
   active = Enabled();
   Publish();
@@ -142,8 +175,13 @@ void Task10Ms() {
   }
   gh_tick(&kp[0], nowMs);
   gh_tick(&kp[1], nowMs);
-  FeedbackLeds(&kp[0]);
-  FeedbackLeds(&kp[1]);
+  if (Param::GetInt(Param::KpTest) == 1) {
+    TestLeds(0);
+    TestLeds(1);
+  } else {
+    FeedbackLeds(&kp[0]);
+    FeedbackLeds(&kp[1]);
+  }
 
   // Spread CAN3 transmits so the MCP25625's three buffers never fill:
   // each keypad gets its two LED frames every 100 ms, brightness every 1 s.
