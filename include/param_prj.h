@@ -285,7 +285,17 @@
   VALUE_ENTRY(Kp1Bad, "", 2302)                                               \
   VALUE_ENTRY(Kp2Link, KPLINK, 2303)                                          \
   VALUE_ENTRY(Kp2Keys, "", 2304)                                              \
-  VALUE_ENTRY(Kp2Bad, "", 2305)
+  VALUE_ENTRY(Kp2Bad, "", 2305)                                          \
+  /* RX7: CAN3 diagnostics */                                                 \
+  VALUE_ENTRY(Can3Rx, "", 2306)                                               \
+  VALUE_ENTRY(Can3Tx, "", 2307)                                               \
+  VALUE_ENTRY(Can3TxFail, "", 2308)                                           \
+  VALUE_ENTRY(Can3Mode, "", 2309)                                             \
+  VALUE_ENTRY(Can3Eflg, "", 2310)                                             \
+  VALUE_ENTRY(Can3Tec, "", 2311)                                              \
+  VALUE_ENTRY(Can3Rec, "", 2312)                                              \
+  VALUE_ENTRY(Can3LastPgn, "", 2313)                                          \
+  VALUE_ENTRY(Can3LastSa, "", 2314)
 
 // Next value Id: 2124
 

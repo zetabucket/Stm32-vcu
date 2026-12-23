@@ -12,6 +12,7 @@
 #include <libopencm3/stm32/f1/nvic.h>
 
 #include "CANSPI.h"
+#include "MCP2515.h"
 #include "params.h"
 
 namespace Rx7Keypads {
@@ -29,6 +30,10 @@ const uint8_t RING = 32;  // 2 keypads x 2 frames per 50 ms leaves lots of room
 Frame ring[RING];
 volatile uint8_t head = 0, tail = 0;
 volatile uint16_t overflows = 0;
+// CAN3 diagnostics, shown as spot values
+volatile uint32_t rxCount = 0;
+volatile uint32_t lastRxId = 0;
+uint32_t txCount = 0, txFail = 0;
 
 gh_keypad_t kp[2];
 CanHardware *body = nullptr;
@@ -52,7 +57,10 @@ void Can3Send(uint32_t id, const uint8_t d[8]) {
   // while we load a transmit buffer. A frame that arrives meanwhile leaves
   // the EXTI line pending and is read as soon as the interrupt is enabled.
   nvic_disable_irq(NVIC_EXTI15_10_IRQ);
-  CANSPI_Transmit(&m);
+  if (CANSPI_Transmit(&m))
+    txCount++;
+  else
+    txFail++;  // all three transmit buffers still busy
   nvic_enable_irq(NVIC_EXTI15_10_IRQ);
 }
 
@@ -116,6 +124,28 @@ void SendBody(uint16_t keys) {
   body->Send(BODY_FRAME_ID, d, 8);
 }
 
+// Read the MCP25625's mode and error registers (CAN3 interrupt masked,
+// since it shares the SPI link) and publish them with the counters.
+void PublishCan3Diag() {
+  nvic_disable_irq(NVIC_EXTI15_10_IRQ);
+  uint8_t mode = MCP2515_Read_Byte(MCP2515_CANSTAT) >> 5;  // 0 normal, 4 config
+  uint8_t eflg = MCP2515_Read_Byte(MCP2515_EFLG);
+  uint8_t tec = MCP2515_Read_Byte(MCP2515_TEC);
+  uint8_t rec = MCP2515_Read_Byte(MCP2515_REC);
+  nvic_enable_irq(NVIC_EXTI15_10_IRQ);
+  // Values are fixed point with a limited range: keep counters below 1 M
+  // and split the 29-bit ID into PGN and source address.
+  Param::SetInt(Param::Can3Rx, rxCount % 1000000);
+  Param::SetInt(Param::Can3Tx, txCount % 1000000);
+  Param::SetInt(Param::Can3TxFail, txFail % 1000000);
+  Param::SetInt(Param::Can3Mode, mode);
+  Param::SetInt(Param::Can3Eflg, eflg);
+  Param::SetInt(Param::Can3Tec, tec);
+  Param::SetInt(Param::Can3Rec, rec);
+  Param::SetInt(Param::Can3LastPgn, (lastRxId >> 8) & 0x3FFFF);
+  Param::SetInt(Param::Can3LastSa, lastRxId & 0xFF);
+}
+
 void Publish() {
   Param::SetInt(Param::Kp1Link, kp[0].link);
   Param::SetInt(Param::Kp1Keys, gh_valid(&kp[0]));
@@ -147,6 +177,8 @@ void Init(CanHardware *bodyCan) {
 }
 
 void OnCan3Frame(uint32_t id, bool extended, const uint8_t data[8], uint8_t dlc) {
+  rxCount++;
+  lastRxId = id;
   if (!active || !extended)
     return;
   uint8_t next = (uint8_t)((head + 1) % RING);
@@ -204,6 +236,8 @@ void Task10Ms() {
   }
 
   Publish();
+  if (slot % 10 == 9)
+    PublishCan3Diag();
 }
 
 gh_keypad_t *Keypad(int n) { return &kp[n ? 1 : 0]; }
