@@ -46,9 +46,9 @@ bool Enabled() {
   return Param::GetInt(Param::KpEnable) == 1 && Param::GetInt(Param::CAN3Speed) == 3;
 }
 
-void Can3Send(uint32_t id, const uint8_t d[8]) {
+void Can3Send(uint32_t id, const uint8_t d[8], bool extended = true) {
   uCAN_MSG m;
-  m.frame.idType = dEXTENDED_CAN_MSG_ID_2_0B;
+  m.frame.idType = extended ? dEXTENDED_CAN_MSG_ID_2_0B : dSTANDARD_CAN_MSG_ID_2_0B;
   m.frame.id = id;
   m.frame.dlc = 8;
   m.frame.data0 = d[0]; m.frame.data1 = d[1]; m.frame.data2 = d[2]; m.frame.data3 = d[3];
@@ -84,6 +84,63 @@ void FeedbackLeds(gh_keypad_t *k) {
   uint16_t v = gh_valid(k);
   for (int i = 0; i < GH_NUM_KEYS; i++)
     gh_set_led(k, i, GH_LED_OFF, (v >> i) & 1 ? GH_LED_ON : GH_LED_OFF, GH_LED_OFF);
+}
+
+// Dimmer (KpDimmer = 1): keypad 2 keys 1, 2 and 3 each step a level 0-5 on
+// every accepted press, wrapping back to 0. The level sets the PWM duty of
+// dingoPDM output 1, 2 or 3 (level x 20 %) through frame 0x2E5 on CAN3, and
+// the key's three LEDs show the level:
+//   0 off | 1 one solid | 2 one blinking | 3 two solid | 4 two blinking | 5 all
+// Levels start at 0 at power-up and hold if the keypad drops out. If the VCU
+// stops sending 0x2E5, the dingoPDM's CAN input timeout turns the outputs off.
+const int DIM_KEYS = 3;
+const uint8_t DIM_LEVELS = 6;
+uint8_t dimLevel[DIM_KEYS];
+uint8_t dimCounter = 0;
+uint8_t lastSentDuty[DIM_KEYS] = {0xFF, 0xFF, 0xFF};
+
+bool DimmerOn() { return Param::GetInt(Param::KpDimmer) == 1; }
+
+void DimmerLeds(gh_keypad_t *k, int key, uint8_t level) {
+  const uint8_t B = GH_LED_BLINK, O = GH_LED_ON, X = GH_LED_OFF;
+  switch (level) {
+  case 1: gh_set_led(k, key, O, X, X); break;
+  case 2: gh_set_led(k, key, B, X, X); break;
+  case 3: gh_set_led(k, key, O, O, X); break;
+  case 4: gh_set_led(k, key, B, B, X); break;
+  case 5: gh_set_led(k, key, O, O, O); break;
+  default: gh_set_led(k, key, X, X, X); break;
+  }
+}
+
+void SendDimmer() {
+  uint8_t d[8] = {0};
+  for (int i = 0; i < DIM_KEYS; i++) {
+    d[i] = dimLevel[i] * 20;  // PWM duty, %
+    d[4 + i] = dimLevel[i];
+    lastSentDuty[i] = d[i];
+  }
+  d[3] = dimCounter++ & 0x0F;
+  Can3Send(DIMMER_FRAME_ID, d, false);
+}
+
+void UpdateDimmer() {
+  gh_keypad_t *k = &kp[1];
+  for (int i = 0; i < DIM_KEYS; i++) {
+    if (gh_take_action(k, i, 0, nowMs))
+      dimLevel[i] = (uint8_t)((dimLevel[i] + 1) % DIM_LEVELS);
+    DimmerLeds(k, i, dimLevel[i]);
+  }
+  Param::SetInt(Param::PdmDuty1, dimLevel[0] * 20);
+  Param::SetInt(Param::PdmDuty2, dimLevel[1] * 20);
+  Param::SetInt(Param::PdmDuty3, dimLevel[2] * 20);
+}
+
+bool DimmerChanged() {
+  for (int i = 0; i < DIM_KEYS; i++)
+    if (lastSentDuty[i] != dimLevel[i] * 20)
+      return true;
+  return false;
 }
 
 void SendBody(uint16_t keys) {
@@ -138,6 +195,10 @@ void Init(CanHardware *bodyCan) {
   gh_init(&kp[0], &c1);
   gh_init(&kp[1], &c2);
   head = tail = 0;
+  for (int i = 0; i < DIM_KEYS; i++) {
+    dimLevel[i] = 0;
+    lastSentDuty[i] = 0xFF;
+  }
   lastBodyKeys = 0xFFFF;
   active = Enabled();
   Publish();
@@ -176,6 +237,8 @@ void Task10Ms() {
   gh_tick(&kp[1], nowMs);
   FeedbackLeds(&kp[0]);
   FeedbackLeds(&kp[1]);
+  if (DimmerOn())
+    UpdateDimmer();  // overrides keypad 2 keys 1-3 LEDs
 
   // Spread CAN3 transmits so the MCP25625's three buffers never fill:
   // each keypad gets its two LED frames every 100 ms, brightness every 1 s.
@@ -189,6 +252,10 @@ void Task10Ms() {
   case 8: if (slot == 8) SendBrightness(&kp[1]); break;
   default: break;
   }
+
+  // Dimmer levels to the dingoPDM on CAN3: every 50 ms, at once on change.
+  if (DimmerOn() && (slot % 5 == 4 || DimmerChanged()))
+    SendDimmer();
 
   // Keypad 2 to the PDMs: every 50 ms, and at once when a key changes.
   uint16_t keys = gh_valid(&kp[1]);

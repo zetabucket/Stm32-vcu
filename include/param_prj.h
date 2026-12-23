@@ -171,6 +171,7 @@
   PARAM_ENTRY(CAT_RX7KP, Kp2Addr, "", 0, 253, 128, 302)                        \
   PARAM_ENTRY(CAT_RX7KP, Kp1NameId, "", 0, 2097151, 0, 303)                    \
   PARAM_ENTRY(CAT_RX7KP, Kp2NameId, "", 0, 2097151, 0, 304)                    \
+  PARAM_ENTRY(CAT_RX7KP, KpDimmer, ONOFF, 0, 1, 0, 308)                        \
   VALUE_ENTRY(version, VERSTR, 2000)                                           \
   VALUE_ENTRY(opmode, OPMODES, 2002)                                           \
   VALUE_ENTRY(chgtyp, CHGTYPS, 2003)                                           \
@@ -294,7 +295,11 @@
   VALUE_ENTRY(Can3Tec, "", 2311)                                              \
   VALUE_ENTRY(Can3Rec, "", 2312)                                              \
   VALUE_ENTRY(Can3LastPgn, "", 2313)                                          \
-  VALUE_ENTRY(Can3LastSa, "", 2314)
+  VALUE_ENTRY(Can3LastSa, "", 2314)                                           \
+  /* RX7: keypad 2 keys 1-3 dimmer levels sent to the dingoPDM on CAN3 */      \
+  VALUE_ENTRY(PdmDuty1, "%", 2315)                                            \
+  VALUE_ENTRY(PdmDuty2, "%", 2316)                                            \
+  VALUE_ENTRY(PdmDuty3, "%", 2317)
 
 // Next value Id: 2124
 

@@ -27,6 +27,7 @@ namespace Rx7Keypads {
 
 const uint8_t VCU_SA = 0x27;           // our J1939 source address on CAN3
 const uint32_t BODY_FRAME_ID = 0x2E4;  // keypad 2 keys to the PDMs, CAN1
+const uint32_t DIMMER_FRAME_ID = 0x2E5; // dimmer duties to the dingoPDM, CAN3
 const uint16_t KP1_TIMEOUT_MS = 300;
 const uint16_t KP2_TIMEOUT_MS = 500;
 
