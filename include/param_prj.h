@@ -296,10 +296,15 @@
   VALUE_ENTRY(Can3Rec, "", 2312)                                              \
   VALUE_ENTRY(Can3LastPgn, "", 2313)                                          \
   VALUE_ENTRY(Can3LastSa, "", 2314)                                           \
-  /* RX7: keypad 2 keys 1-3 dimmer levels sent to the dingoPDM on CAN3 */      \
+  /* RX7: keypad 2 keys 1-8 dimmer duties sent to the dingoPDM on CAN3 */      \
   VALUE_ENTRY(PdmDuty1, "%", 2315)                                            \
   VALUE_ENTRY(PdmDuty2, "%", 2316)                                            \
-  VALUE_ENTRY(PdmDuty3, "%", 2317)
+  VALUE_ENTRY(PdmDuty3, "%", 2317)                                             \
+  VALUE_ENTRY(PdmDuty4, "%", 2318)                                             \
+  VALUE_ENTRY(PdmDuty5, "%", 2319)                                             \
+  VALUE_ENTRY(PdmDuty6, "%", 2320)                                             \
+  VALUE_ENTRY(PdmDuty7, "%", 2321)                                             \
+  VALUE_ENTRY(PdmDuty8, "%", 2322)
 
 // Next value Id: 2124
 

@@ -86,18 +86,18 @@ void FeedbackLeds(gh_keypad_t *k) {
     gh_set_led(k, i, GH_LED_OFF, (v >> i) & 1 ? GH_LED_ON : GH_LED_OFF, GH_LED_OFF);
 }
 
-// Dimmer (KpDimmer = 1): keypad 2 keys 1, 2 and 3 each step a level 0-5 on
-// every accepted press, wrapping back to 0. The level sets the PWM duty of
-// dingoPDM output 1, 2 or 3 (level x 20 %) through frame 0x2E5 on CAN3, and
+// Dimmer (KpDimmer = 1): keypad 2 keys 1-8 each step a level 0-5 on every
+// accepted press, wrapping back to 0. Key n's level sets the PWM duty of
+// dingoPDM output n (level x 20 %) through frame 0x2E5 on CAN3 (byte n-1 =
+// duty %), and
 // the key's three LEDs show the level:
 //   0 off | 1 one solid | 2 one blinking | 3 two solid | 4 two blinking | 5 all
 // Levels start at 0 at power-up and hold if the keypad drops out. If the VCU
 // stops sending 0x2E5, the dingoPDM's CAN input timeout turns the outputs off.
-const int DIM_KEYS = 3;
+const int DIM_KEYS = 8;  // dingoPDM V7 has 8 outputs
 const uint8_t DIM_LEVELS = 6;
 uint8_t dimLevel[DIM_KEYS];
-uint8_t dimCounter = 0;
-uint8_t lastSentDuty[DIM_KEYS] = {0xFF, 0xFF, 0xFF};
+uint8_t lastSentDuty[DIM_KEYS];
 
 bool DimmerOn() { return Param::GetInt(Param::KpDimmer) == 1; }
 
@@ -114,13 +114,11 @@ void DimmerLeds(gh_keypad_t *k, int key, uint8_t level) {
 }
 
 void SendDimmer() {
-  uint8_t d[8] = {0};
+  uint8_t d[8];
   for (int i = 0; i < DIM_KEYS; i++) {
-    d[i] = dimLevel[i] * 20;  // PWM duty, %
-    d[4 + i] = dimLevel[i];
+    d[i] = dimLevel[i] * 20;  // PWM duty for output i+1, %
     lastSentDuty[i] = d[i];
   }
-  d[3] = dimCounter++ & 0x0F;
   Can3Send(DIMMER_FRAME_ID, d, false);
 }
 
@@ -131,9 +129,11 @@ void UpdateDimmer() {
       dimLevel[i] = (uint8_t)((dimLevel[i] + 1) % DIM_LEVELS);
     DimmerLeds(k, i, dimLevel[i]);
   }
-  Param::SetInt(Param::PdmDuty1, dimLevel[0] * 20);
-  Param::SetInt(Param::PdmDuty2, dimLevel[1] * 20);
-  Param::SetInt(Param::PdmDuty3, dimLevel[2] * 20);
+  static const Param::PARAM_NUM dutyVal[DIM_KEYS] = {
+      Param::PdmDuty1, Param::PdmDuty2, Param::PdmDuty3, Param::PdmDuty4,
+      Param::PdmDuty5, Param::PdmDuty6, Param::PdmDuty7, Param::PdmDuty8};
+  for (int i = 0; i < DIM_KEYS; i++)
+    Param::SetInt(dutyVal[i], dimLevel[i] * 20);
 }
 
 bool DimmerChanged() {
@@ -238,7 +238,7 @@ void Task10Ms() {
   FeedbackLeds(&kp[0]);
   FeedbackLeds(&kp[1]);
   if (DimmerOn())
-    UpdateDimmer();  // overrides keypad 2 keys 1-3 LEDs
+    UpdateDimmer();  // overrides keypad 2 keys 1-8 LEDs
 
   // Spread CAN3 transmits so the MCP25625's three buffers never fill:
   // each keypad gets its two LED frames every 100 ms, brightness every 1 s.
