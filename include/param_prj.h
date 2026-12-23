@@ -171,7 +171,7 @@
   PARAM_ENTRY(CAT_RX7KP, Kp2Addr, "", 0, 253, 128, 302)                        \
   PARAM_ENTRY(CAT_RX7KP, Kp1NameId, "", 0, 2097151, 0, 303)                    \
   PARAM_ENTRY(CAT_RX7KP, Kp2NameId, "", 0, 2097151, 0, 304)                    \
-  PARAM_ENTRY(CAT_RX7KP, KpTest, KPTEST, 0, 1, 0, 307)                         \
+  PARAM_ENTRY(CAT_RX7KP, KpDimmer, ONOFF, 0, 1, 0, 308)                        \
   VALUE_ENTRY(version, VERSTR, 2000)                                           \
   VALUE_ENTRY(opmode, OPMODES, 2002)                                           \
   VALUE_ENTRY(chgtyp, CHGTYPS, 2003)                                           \
@@ -285,7 +285,26 @@
   VALUE_ENTRY(Kp1Bad, "", 2302)                                               \
   VALUE_ENTRY(Kp2Link, KPLINK, 2303)                                          \
   VALUE_ENTRY(Kp2Keys, "", 2304)                                              \
-  VALUE_ENTRY(Kp2Bad, "", 2305)
+  VALUE_ENTRY(Kp2Bad, "", 2305)                                          \
+  /* RX7: CAN3 diagnostics */                                                 \
+  VALUE_ENTRY(Can3Rx, "", 2306)                                               \
+  VALUE_ENTRY(Can3Tx, "", 2307)                                               \
+  VALUE_ENTRY(Can3TxFail, "", 2308)                                           \
+  VALUE_ENTRY(Can3Mode, "", 2309)                                             \
+  VALUE_ENTRY(Can3Eflg, "", 2310)                                             \
+  VALUE_ENTRY(Can3Tec, "", 2311)                                              \
+  VALUE_ENTRY(Can3Rec, "", 2312)                                              \
+  VALUE_ENTRY(Can3LastPgn, "", 2313)                                          \
+  VALUE_ENTRY(Can3LastSa, "", 2314)                                           \
+  /* RX7: keypad 2 keys 1-8 dimmer duties sent to the dingoPDM on CAN3 */      \
+  VALUE_ENTRY(PdmDuty1, "%", 2315)                                            \
+  VALUE_ENTRY(PdmDuty2, "%", 2316)                                            \
+  VALUE_ENTRY(PdmDuty3, "%", 2317)                                             \
+  VALUE_ENTRY(PdmDuty4, "%", 2318)                                             \
+  VALUE_ENTRY(PdmDuty5, "%", 2319)                                             \
+  VALUE_ENTRY(PdmDuty6, "%", 2320)                                             \
+  VALUE_ENTRY(PdmDuty7, "%", 2321)                                             \
+  VALUE_ENTRY(PdmDuty8, "%", 2322)
 
 // Next value Id: 2124
 
@@ -365,7 +384,6 @@
 #define CHGINT "0=Unused, 1=i3LIM, 2=Chademo, 3=CPC, 4=Foccci"
 #define CAN3SPD "0=k33.3, 1=k500, 2=k100, 3=k250" // RX7: 3=k250
 #define CAN12SPD "0=k125, 1=k250, 2=k500, 3=k800, 4=k1000" // RX7
-#define KPTEST "0=Off, 1=LedCycle" // RX7
 #define KPLINK "0=Init, 1=OK, 2=Lost, 3=WrongUnit" // RX7
 #define TRNMODES "0=Manual, 1=Auto"
 #define CAT_AIRCON "Air Conditioning"
