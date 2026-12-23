@@ -171,7 +171,6 @@
   PARAM_ENTRY(CAT_RX7KP, Kp2Addr, "", 0, 253, 128, 302)                        \
   PARAM_ENTRY(CAT_RX7KP, Kp1NameId, "", 0, 2097151, 0, 303)                    \
   PARAM_ENTRY(CAT_RX7KP, Kp2NameId, "", 0, 2097151, 0, 304)                    \
-  PARAM_ENTRY(CAT_RX7KP, KpTest, KPTEST, 0, 1, 0, 307)                         \
   VALUE_ENTRY(version, VERSTR, 2000)                                           \
   VALUE_ENTRY(opmode, OPMODES, 2002)                                           \
   VALUE_ENTRY(chgtyp, CHGTYPS, 2003)                                           \
@@ -375,7 +374,6 @@
 #define CHGINT "0=Unused, 1=i3LIM, 2=Chademo, 3=CPC, 4=Foccci"
 #define CAN3SPD "0=k33.3, 1=k500, 2=k100, 3=k250" // RX7: 3=k250
 #define CAN12SPD "0=k125, 1=k250, 2=k500, 3=k800, 4=k1000" // RX7
-#define KPTEST "0=Off, 1=LedCycle" // RX7
 #define KPLINK "0=Init, 1=OK, 2=Lost, 3=WrongUnit" // RX7
 #define TRNMODES "0=Manual, 1=Auto"
 #define CAT_AIRCON "Air Conditioning"

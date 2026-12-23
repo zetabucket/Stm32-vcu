@@ -1207,7 +1207,6 @@ void Param::Change(Param::PARAM_NUM paramNum) {
   case Param::Kp2Addr:
   case Param::Kp1NameId:
   case Param::Kp2NameId:
-  case Param::KpTest:
     Rx7Keypads::Init(canInterface[0]);
     break;
   case Param::Tim3_Presc:
