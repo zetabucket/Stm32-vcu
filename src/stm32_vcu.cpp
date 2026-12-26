@@ -83,7 +83,7 @@
 #include "outlanderCharger.h"
 #include "outlanderinverter.h"
 #include "rx7/rx7_keypads.h" // RX7
-#include "rx7/rx7_weld.h"    // RX7
+#include "rx7/rx7_contmon.h"  // RX7
 #include "param_save.h"
 #include "params.h"
 #include "preheater.h"
@@ -691,7 +691,14 @@ static void Ms10Task(void) {
   stt |= udc >= Param::GetFloat(Param::udcsw) ? STAT_NONE : STAT_UDCBELOWUDCSW;
   stt |= udc < Param::GetFloat(Param::udclim) ? STAT_NONE : STAT_UDCLIM;
   Param::SetInt(Param::status, stt);
-  Rx7Weld::Task10Ms(); // RX7: contactor weld watchdog (needs udc, so after ProcessUdc)
+  Rx7ContMon::Task10Ms(); // RX7: contactor watchdog (needs udc, so after ProcessUdc)
+  // RX7: bus lost with main closed (fuse or pyro open, no current flowing).
+  // Go to Off and open every contactor this pass, not after the 3 s wait.
+  if (opmode != MOD_OFF && Rx7ContMon::OpenRequired()) {
+    opmode = MOD_OFF;
+    rlyDly = 1; // Off sends the charger its off message, then clears all coils
+    Param::SetInt(Param::opmode, opmode);
+  }
 
   switch (opmode) {
   case MOD_OFF:
@@ -749,10 +756,10 @@ static void Ms10Task(void) {
       vehicleStartTime = rtc_get_counter_val();
       preheater.SetInitByPreHeat(true);
     }
-    // RX7: weld watchdog interlock. Stay in Off (no precharge, drive, charge
-    // or preheat) while the bus is still live with every coil off, or after a
-    // latched weld fault. The request is simply retried next pass.
-    if (opmode != MOD_OFF && !Rx7Weld::CloseAllowed()) {
+    // RX7: contactor watchdog interlock. Stay in Off (no precharge, drive,
+    // charge or preheat) while the bus is still live with every coil off, or
+    // after a latched fault. The request is simply retried next pass.
+    if (opmode != MOD_OFF && !Rx7ContMon::CloseAllowed()) {
       opmode = MOD_OFF;
       StartSig = false;
       initbyStart = false;
@@ -1316,7 +1323,7 @@ static bool CanCallback(
     break;
 
   default:
-    Rx7Weld::OnCanFrame(id); // RX7: bus voltage freshness for the weld check
+    Rx7ContMon::OnCanFrame(id); // RX7: shunt freshness for the contactor watchdog
     if (Param::GetInt(Param::ShuntType) == 1 ||
         Param::GetInt(Param::ShuntType) == 4)
       ISA::DecodeCAN(id, data);

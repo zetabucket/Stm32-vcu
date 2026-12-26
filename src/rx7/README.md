@@ -13,34 +13,45 @@ This branch (`rx7`) is the RX-7 FD3S EV conversion's fork of Damien Maguire's
 - Upstream updates are taken deliberately (see `docs/vcu-fork.md` in rx7-vehicle-sw), then the
   simulator tests and the bench are re-run before anything is flashed to the car.
 
-## Contactor weld watchdog (`rx7_weld.cpp`, `weld_core.c`)
+## Contactor watchdog (`rx7_contmon.cpp`, `contmon_core.c`)
 
-> **Safety-critical: contactor coordination.** Software can't open a welded contactor. This only
-> notices one and stops the VCU from closing anything else. Isolate the pack with the MSD.
+> **Safety-critical: contactor coordination.** A software monitor only, behind the hardware chain.
+> It can't open a welded contactor; it notices one and stops the VCU from closing anything else.
+> Isolate the pack with the MSD.
 
-Every 10 ms it compares the three coil outputs (`dcsw_out` main positive, `prec_out` precharge,
-`NegContactor` if assigned) with the bus voltage `udc`.
+Every 10 ms it compares the coil outputs (`dcsw_out` main positive, `prec_out` precharge,
+`NegContactor` if assigned) with the bus voltage `udc` and current `idc` from the ISA/IVT shunt.
 
-| `WeldStat` | Meaning | Precharge / drive / charge / preheat allowed? |
+| Fault | Trigger | Action |
 |---|---|---|
-| 0 Off | `WeldChk` = 0 | yes |
-| 1 Closed | a coil is commanded on: nothing to check | yes (as stock) |
+| `CONTWELD` | every coil off for 10 s, bus still >= 60 V for 0.5 s | hold Off |
+| `BUSLOST` | main (and negative) closed for 0.5 s, then bus < 60 V **and** \|idc\| < 5 A for 0.2 s | open every contactor now, hold Off |
+
+Both are STOP errors (shown in `lasterr`), latch until power cycle, set `ContStat`, and drive the
+`WarnIndication` output if one is assigned. Holding Off blocks precharge, drive, charge and
+preheat. Turning `ContChk` off does not clear a latched fault. All thresholds are fixed in
+`include/rx7/contmon_core.h` on purpose.
+
+`BUSLOST` needs zero current as well as a dead bus because an open fuse can't carry current. If
+current is flowing, the bus is alive and a low `udc` is a sense fault; tripping on it would open
+the contactors under load and drop drive on the road. It can't tell a blown pyro/MSD/thermal fuse
+from a contactor that dropped out (coil supply lost): both get the same response.
+
+| `ContStat` | Meaning | Closing allowed? |
+|---|---|---|
+| 0 Off | `ContChk` = 0 | yes |
+| 1 Closed | a coil is commanded on, bus healthy | yes (as stock) |
 | 2 Bleeding | all coils off, bus still >= 60 V, inside the 10 s bleed window | **no**, waits |
 | 3 Ok | all coils off, bus < 60 V | yes |
-| 4 NoSense | no fresh bus voltage (not ISA/IVT shunt, or 0x522 silent > 0.5 s) | `WeldChk` 1: yes. 2 (Strict): **no** |
-| 5 Welded | all coils off 10 s and bus >= 60 V for 0.5 s | **no, latched until power cycle** |
+| 4 NoSense | no fresh voltage or current (not ISA/IVT, or 0x522/0x521 silent > 0.5 s) | `ContChk` 1: yes. 2 (Strict): **no** |
+| 5 Welded | `CONTWELD` latched | **no** |
+| 6 BusLost | `BUSLOST` latched | **no** |
 
-On Welded it posts `CONTWELD` (a STOP error, shown in `lasterr`), sets the `WarnIndication`
-output if one is assigned, and holds `opmode` at Off. Turning `WeldChk` off does not clear a
-latched fault. The 60 V, 10 s and 0.5 s values are fixed in `include/rx7/weld_core.h` on purpose.
-
-What it can and can't see depends on where `udc` is measured. With the ZombieVerter's ISA
+What the weld check can see depends on where `udc` is measured. With the ZombieVerter's ISA
 convention (`udc` = U1 on the load side of the main positive, referenced to pack negative on the
 pack side of the negative contactor):
-- Main positive or precharge welded: seen (the load side reads pack voltage).
-- Both welded: seen.
-- **Negative alone welded: not seen.** That needs a second measurement (pack positive to load-side
-  negative) or auxiliary contacts.
+- Main positive or precharge welded: seen. Both welded: seen.
+- **Negative alone welded: not seen.** That needs a second measurement or auxiliary contacts.
 
 Only ISA shunt types (`ShuntType` 1 or 4) keep `udc` live while Off. The IVT 3 Pro's 29-bit
 frames aren't received yet (planned item 1), so on the car today it reads NoSense and never trips.
