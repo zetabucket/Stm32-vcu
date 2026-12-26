@@ -90,6 +90,8 @@
   PARAM_ENTRY(CAT_CONTACT, udcsw, "V", 0, 1000, 330, 32)                       \
   PARAM_ENTRY(CAT_CONTACT, cruiselight, ONOFF, 0, 1, 0, 33)                    \
   PARAM_ENTRY(CAT_CONTACT, errlights, ERRLIGHTS, 0, 255, 0, 34)                \
+  /* RX7: contactor weld watchdog. Thresholds are fixed in rx7/weld_core.h */  \
+  PARAM_ENTRY(CAT_CONTACT, WeldChk, WELDCHK, 0, 2, 1, 308)                     \
   /* RX7: CAN1/CAN2 speed, read at power-up only. Listed before CAN3 so the */ \
   /* Communication tab reads CAN1, CAN2, CAN3 */                               \
   PARAM_ENTRY(CAT_COMM, CAN1Speed, CAN12SPD, 0, 4, 2, 305)                     \
@@ -285,7 +287,9 @@
   VALUE_ENTRY(Kp1Bad, "", 2302)                                               \
   VALUE_ENTRY(Kp2Link, KPLINK, 2303)                                          \
   VALUE_ENTRY(Kp2Keys, "", 2304)                                              \
-  VALUE_ENTRY(Kp2Bad, "", 2305)
+  VALUE_ENTRY(Kp2Bad, "", 2305)                                               \
+  /* RX7: contactor weld watchdog */                                          \
+  VALUE_ENTRY(WeldStat, WELDSTAT, 2306)
 
 // Next value Id: 2124
 
@@ -367,6 +371,9 @@
 #define CAN12SPD "0=k125, 1=k250, 2=k500, 3=k800, 4=k1000" // RX7
 #define KPTEST "0=Off, 1=LedCycle" // RX7
 #define KPLINK "0=Init, 1=OK, 2=Lost, 3=WrongUnit" // RX7
+#define WELDCHK "0=Off, 1=On, 2=Strict" // RX7
+#define WELDSTAT                                                               \
+  "0=Off, 1=Closed, 2=Bleeding, 3=Ok, 4=NoSense, 5=Welded" // RX7
 #define TRNMODES "0=Manual, 1=Auto"
 #define CAT_AIRCON "Air Conditioning"
 #define CAN_DEV "0=CAN1, 1=CAN2"
