@@ -145,7 +145,7 @@ bool DimmerChanged() {
 
 // Fault clear: keypad 1 key 12, held alone for 5 s, asks the fault manager
 // to attempt a clear. Handshake through two spot values that the fault
-// manager owns (rx7_faults, IDs 2320/2321), looked up by ID so this file
+// manager owns (rx7_faults, IDs 2404/2405), looked up by ID so this file
 // builds with or without it:
 //   FltClrReq   (we write)  0 idle, 1 requested - held at 1 until answered
 //   FltClrState (they write) 0 Idle, 1 InProgress, 2 Cleared, 3 Refused
@@ -157,8 +157,8 @@ const int FC_KEY = 11;            // key 12, 0-based
 const uint32_t FC_HOLD_MS = 5000;
 const uint32_t FC_TIMEOUT_MS = 10000;
 const uint32_t FC_SHOW_MS = 2000;
-const uint32_t FLT_CLR_REQ_ID = 2320;
-const uint32_t FLT_CLR_STATE_ID = 2321;
+const uint32_t FLT_CLR_REQ_ID = 2404;
+const uint32_t FLT_CLR_STATE_ID = 2405;
 enum FcState { FC_IDLE, FC_WAIT, FC_SHOW_OK, FC_SHOW_REFUSED };
 FcState fcState = FC_IDLE;
 uint32_t fcSince = 0;

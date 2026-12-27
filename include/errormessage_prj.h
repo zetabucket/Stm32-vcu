@@ -37,6 +37,8 @@
   ERROR_MESSAGE_ENTRY(PWMCONFIGERROR, ERROR_DISPLAY)                           \
   ERROR_MESSAGE_ENTRY(TMPHSMAX, ERROR_DERATE)                                  \
   ERROR_MESSAGE_ENTRY(TMPMMAX, ERROR_DERATE)                                   \
-  ERROR_MESSAGE_ENTRY(HVILERR, ERROR_DISPLAY)
+  ERROR_MESSAGE_ENTRY(HVILERR, ERROR_DISPLAY)                                  \
+  ERROR_MESSAGE_ENTRY(CONTWELD, ERROR_STOP) /* RX7: contactor weld */          \
+  ERROR_MESSAGE_ENTRY(BUSLOST, ERROR_STOP)  /* RX7: fuse/pyro open */
 
 #endif // ERRORMESSAGE_PRJ_H_INCLUDED
