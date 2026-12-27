@@ -59,6 +59,34 @@ Measure the real bleed time on the bench before relying on 10 s.
 
 Host tests: `make -C test/rx7`.
 
+## Driver fault manager (`rx7_faults.cpp`, `fault_core.c`)
+
+> **Safety-critical: BMS limits, contactor coordination, precharge.** A supervisory layer over the
+> stock checks, the Orion BMS 2 and the hardware chain. It never closes a contactor, never restores
+> torque and never opens contactors while driving. Its only actions: refuse a new start or charge,
+> and end a charge in progress through the stock 3 s shutdown.
+
+Every 100 ms it evaluates 24 faults and publishes `FltRed` (14 bits), `FltAmber` (10 bits),
+`FltRedEn`, `FltAmbEn` (values 2400-2403). Each fault has a parameter in the **RX7 Faults** tab:
+0 = Off, 1 = Warn (bit only), 2 = Act (bit plus its action). Weld and bus lost follow `ContChk`.
+The full table (bits, triggers, actions, defaults, screen text) is in the RX7 fault handling
+document and in `project-files/zombieverter/rx7_fault_frame.md`.
+
+A bit sets after its condition holds for its debounce time and clears 2 s after it goes away.
+Weld and bus lost stay set until power cycle.
+
+**Clear request** (keypad 1 key 12, 5 s hold): `FltClrReq` (2404) = 1 from the keypad,
+`FltClrState` (2405) = 0 Idle, 1 InProgress, 2 Cleared, 3 Refused. Refused at once unless the VCU
+is in Off or PchFail. Otherwise it moves PchFail to Off, drops every hold, re-checks for 1 s, and
+reports Cleared if no red fault remains. Weld and bus lost can't be cleared this way (power cycle
+only, Shawn's decision 2026-12-26). After a clear, no start is accepted until the start input has
+been released.
+
+BMS freshness is timed only for `BMS_Mode` 1 (SimpBMS-format 0x373, which the Orion can be set up
+to send). Isolation uses `BMS_Isolation`; 0 means no reading.
+
+Host tests: `make -C test/rx7`.
+
 ## Planned work
 
 1. CAN driver: receive 29-bit identifiers below 0x800 and pass the extended flag to callbacks.

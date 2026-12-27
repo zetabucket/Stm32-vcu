@@ -41,6 +41,9 @@ bool CloseAllowed();
 // True once BUSLOST has latched: go to Off and open the contactors now.
 bool OpenRequired();
 
+// True while fresh shunt voltage and current are arriving (ISA/IVT only).
+bool SenseOk();
+
 }
 
 #endif
