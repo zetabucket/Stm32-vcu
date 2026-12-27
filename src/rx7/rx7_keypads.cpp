@@ -143,6 +143,73 @@ bool DimmerChanged() {
   return false;
 }
 
+// Fault clear: keypad 1 key 12, held alone for 5 s, asks the fault manager
+// to attempt a clear. Handshake through two spot values that the fault
+// manager owns (rx7_faults, IDs 2320/2321), looked up by ID so this file
+// builds with or without it:
+//   FltClrReq   (we write)  0 idle, 1 requested - held at 1 until answered
+//   FltClrState (they write) 0 Idle, 1 InProgress, 2 Cleared, 3 Refused
+// Key 12 LEDs: all three blink while waiting; then 2 s of all three solid
+// (cleared) or left + right solid (refused). No answer within 10 s, or no
+// fault manager in this build, counts as refused. This only asks: the fault
+// manager decides, and it never closes a contactor or starts anything.
+const int FC_KEY = 11;            // key 12, 0-based
+const uint32_t FC_HOLD_MS = 5000;
+const uint32_t FC_TIMEOUT_MS = 10000;
+const uint32_t FC_SHOW_MS = 2000;
+const uint32_t FLT_CLR_REQ_ID = 2320;
+const uint32_t FLT_CLR_STATE_ID = 2321;
+enum FcState { FC_IDLE, FC_WAIT, FC_SHOW_OK, FC_SHOW_REFUSED };
+FcState fcState = FC_IDLE;
+uint32_t fcSince = 0;
+Param::PARAM_NUM fcReq = Param::PARAM_INVALID;
+Param::PARAM_NUM fcAns = Param::PARAM_INVALID;
+
+void FcEnter(FcState st) {
+  fcState = st;
+  fcSince = nowMs;
+  if (st != FC_WAIT && fcReq != Param::PARAM_INVALID)
+    Param::SetInt(fcReq, 0);
+}
+
+void UpdateFaultClear() {
+  gh_keypad_t *k = &kp[0];
+  uint32_t age = nowMs - fcSince;
+  switch (fcState) {
+  case FC_IDLE:
+    if (gh_take_action(k, FC_KEY, FC_HOLD_MS, nowMs)) {
+      if (fcReq == Param::PARAM_INVALID || fcAns == Param::PARAM_INVALID) {
+        FcEnter(FC_SHOW_REFUSED);  // no fault manager in this build
+      } else {
+        Param::SetInt(fcReq, 1);
+        FcEnter(FC_WAIT);
+      }
+    }
+    break;
+  case FC_WAIT: {
+    int ans = Param::GetInt(fcAns);
+    if (ans == 2)
+      FcEnter(FC_SHOW_OK);
+    else if (ans == 3 || age > FC_TIMEOUT_MS)
+      FcEnter(FC_SHOW_REFUSED);
+    break;
+  }
+  case FC_SHOW_OK:
+  case FC_SHOW_REFUSED:
+    if (age > FC_SHOW_MS)
+      FcEnter(FC_IDLE);
+    break;
+  }
+
+  const uint8_t B = GH_LED_BLINK, O = GH_LED_ON, X = GH_LED_OFF;
+  switch (fcState) {
+  case FC_WAIT: gh_set_led(k, FC_KEY, B, B, B); break;
+  case FC_SHOW_OK: gh_set_led(k, FC_KEY, O, O, O); break;
+  case FC_SHOW_REFUSED: gh_set_led(k, FC_KEY, O, X, O); break;
+  default: break;  // normal pressed feedback
+  }
+}
+
 void SendBody(uint16_t keys) {
   uint8_t d[8] = {0};
   const gh_keypad_t *k = &kp[1];
@@ -195,6 +262,9 @@ void Init(CanHardware *bodyCan) {
   gh_init(&kp[0], &c1);
   gh_init(&kp[1], &c2);
   head = tail = 0;
+  fcReq = Param::NumFromId(FLT_CLR_REQ_ID);
+  fcAns = Param::NumFromId(FLT_CLR_STATE_ID);
+  FcEnter(FC_IDLE);
   for (int i = 0; i < DIM_KEYS; i++) {
     dimLevel[i] = 0;
     lastSentDuty[i] = 0xFF;
@@ -239,6 +309,7 @@ void Task10Ms() {
   FeedbackLeds(&kp[1]);
   if (DimmerOn())
     UpdateDimmer();  // overrides keypad 2 keys 1-8 LEDs
+  UpdateFaultClear();  // keypad 1 key 12: 5 s hold asks for a fault clear
 
   // Spread CAN3 transmits so the MCP25625's three buffers never fill:
   // each keypad gets its two LED frames every 100 ms, brightness every 1 s.
