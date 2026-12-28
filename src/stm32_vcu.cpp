@@ -84,6 +84,7 @@
 #include "outlanderinverter.h"
 #include "rx7/rx7_keypads.h" // RX7
 #include "rx7/rx7_contmon.h"  // RX7
+#include "rx7/rx7_faults.h"   // RX7
 #include "param_save.h"
 #include "params.h"
 #include "preheater.h"
@@ -394,6 +395,8 @@ static void Ms100Task(void) {
   selectedVehicle->Task100Ms();
   selectedCharger->Task100Ms();
   selectedBMS->Task100Ms();
+  // RX7: driver fault manager (after the BMS values are refreshed)
+  Rx7Faults::Task100Ms(canInterface[Param::GetInt(Param::InverterCan)]);
   selectedDCDC->Task100Ms();
   selectedShifter->Task100Ms();
   selectedHeater->Task100Ms();
@@ -759,7 +762,12 @@ static void Ms10Task(void) {
     // RX7: contactor watchdog interlock. Stay in Off (no precharge, drive,
     // charge or preheat) while the bus is still live with every coil off, or
     // after a latched fault. The request is simply retried next pass.
-    if (opmode != MOD_OFF && !Rx7ContMon::CloseAllowed()) {
+    // RX7: the fault manager refuses starts / charges at level Act.
+    if (opmode != MOD_OFF &&
+        (!Rx7ContMon::CloseAllowed() ||
+         ((initbyStart || preheater.GetInitByPreHeat()) &&
+          Rx7Faults::BlockStart()) ||
+         (initbyCharge && Rx7Faults::BlockCharge()))) {
       opmode = MOD_OFF;
       StartSig = false;
       initbyStart = false;
@@ -830,6 +838,8 @@ static void Ms10Task(void) {
 
   case MOD_PCHFAIL:
     StartSig = false;
+    if (Rx7Faults::TakePchFailReset()) // RX7: keypad fault clear leaves PchFail
+      opmode = MOD_OFF;
     DigIo::prec_out
         .Clear(); // explicitly turn off precharge relay in a fail condition
     if (initbyCharge && !chargeMode)
@@ -849,7 +859,7 @@ static void Ms10Task(void) {
       DigIo::dcsw_out.Set();
     }
     ErrorMessage::UnpostAll();
-    if (!chargeMode) {
+    if (!chargeMode || Rx7Faults::BlockCharge()) { // RX7: fault ends charge
       opmode = MOD_OFF;
       rlyDly = 300; // Recharge sequence timer for delayed shutdown
     }
@@ -1324,6 +1334,7 @@ static bool CanCallback(
 
   default:
     Rx7ContMon::OnCanFrame(id); // RX7: shunt freshness for the contactor watchdog
+    Rx7Faults::OnCanFrame(id);  // RX7: BMS freshness for the fault manager
     if (Param::GetInt(Param::ShuntType) == 1 ||
         Param::GetInt(Param::ShuntType) == 4)
       ISA::DecodeCAN(id, data);
