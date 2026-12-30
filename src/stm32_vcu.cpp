@@ -39,6 +39,7 @@
 #include "JLR_G1.h"
 #include "JLR_G2.h"
 #include "MGCoolantHeater.h"
+#include "rx7/MqbEps.h" // RX7: MQB EPS rack bench test
 #include "NissanPDM.h"
 #include "NoInverter.h"
 #include "NoVehicle.h"
@@ -158,6 +159,7 @@ static BMW_E31 e31Vehicle;
 static BMW_E65 e65Vehicle;
 static BMW_E39 e39Vehicle;
 static Can_VAG vagVehicle;
+static MqbEps mqbEps; // RX7: MQB EPS rack test frames
 static SubaruVehicle subaruVehicle;
 static GS450HClass gs450Inverter;
 static LeafINV leafInv;
@@ -908,6 +910,10 @@ static void Ms10Task(void) {
     VWBOX::ControlContactors(
         opmode,
         canInterface[Param::GetInt(Param::ShuntCan)]); // VW contactor box
+
+  // RX7: MQB EPS rack test frames. Independent of opmode, follows the T15 input.
+  mqbEps.Task10Ms(canInterface[Param::GetInt(Param::MqbEpsCan)],
+                  DigIo::t15_digi.Get());
 }
 
 static void Ms1Task(void) {

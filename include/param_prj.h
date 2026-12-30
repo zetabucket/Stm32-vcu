@@ -26,7 +26,7 @@
    2. Temporary parameters (id = 0)
    3. Display values
  */
-// Next param id (increase when adding new parameter!): 157
+// Next param id (increase when adding new parameter!): 163
 /*              category     name         unit       min     max     default id
  */
 #define PARAM_LIST                                                             \
@@ -197,6 +197,13 @@
   PARAM_ENTRY(CAT_RX7FLT, FltKeypad, FLTLVL, 0, 2, 1, 359)                     \
   PARAM_ENTRY(CAT_RX7FLT, FltInvCan, FLTLVL, 0, 2, 1, 360)                     \
   PARAM_ENTRY(CAT_RX7FLT, FltIsoLow, FLTLVL, 0, 2, 1, 361)                     \
+  /* RX7: MQB EPS rack bench test frames (rx7/MqbEps.h), off by default */    \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEpsTx, ONOFF, 0, 1, 0, 320)                       \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEpsCan, CAN_DEV, 0, 1, 1, 321)                    \
+  PARAM_ENTRY(CAT_MQBEPS, MqbFrames, MQBFRAMES, 0, 31, 31, 322)                \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEpsSpd, "km/h", 0, 250, 0, 323)                   \
+  PARAM_ENTRY(CAT_MQBEPS, MqbSpdRamp, "km/h/s", 1, 100, 20, 324)               \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEngRpm, "rpm", 0, 8000, 800, 325)                 \
   VALUE_ENTRY(version, VERSTR, 2000)                                           \
   VALUE_ENTRY(opmode, OPMODES, 2002)                                           \
   VALUE_ENTRY(chgtyp, CHGTYPS, 2003)                                           \
@@ -338,9 +345,11 @@
   VALUE_ENTRY(FltRedEn, "", 2402)                                             \
   VALUE_ENTRY(FltAmbEn, "", 2403)                                             \
   VALUE_ENTRY(FltClrReq, ONOFF, 2404)                                         \
-  VALUE_ENTRY(FltClrState, FLTCLR, 2405)
+  VALUE_ENTRY(FltClrState, FLTCLR, 2405)                                       \
+  /* RX7: MQB EPS speed actually being sent */                               \
+  VALUE_ENTRY(MqbSpdOut, "km/h", 2350)
 
-// Next value Id: 2124
+// Next value Id: 2125
 
 // Dead params
 /*
@@ -427,6 +436,9 @@
 #define TRNMODES "0=Manual, 1=Auto"
 #define CAT_AIRCON "Air Conditioning"
 #define CAN_DEV "0=CAN1, 1=CAN2"
+#define MQBFRAMES                                                              \
+  "1=KL15_3C0, 2=Speed_0FD, 4=Wheels_0B2, 8=EngRun_3BE, 16=Rpm_107, "         \
+  "31=All"
 #define CAT_THROTTLE "Throttle"
 #define CAT_POWER "Power Limit"
 #define CAT_CONTACT "Contactor Control"
@@ -445,6 +457,7 @@
 #define CAT_SHUNT "ISA Shunt Control"
 #define CAT_IOPINS "General Purpose I/O"
 #define CAT_PWM "PWM Control"
+#define CAT_MQBEPS "MQB EPS Test"
 #define MotorsAct "0=Mg1and2, 1=Mg1, 2=Mg2, 3=BlendingMG2and1"
 #define PumpOutType "0=GS450hOil, 1=TachoOut, 2=SpeedoOut"
 #define LIMITREASON                                                            \
