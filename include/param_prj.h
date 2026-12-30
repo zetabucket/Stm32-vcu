@@ -174,6 +174,29 @@
   PARAM_ENTRY(CAT_RX7KP, Kp1NameId, "", 0, 2097151, 0, 303)                    \
   PARAM_ENTRY(CAT_RX7KP, Kp2NameId, "", 0, 2097151, 0, 304)                    \
   PARAM_ENTRY(CAT_RX7KP, KpDimmer, ONOFF, 0, 1, 0, 309)                        \
+  /* RX7: driver fault manager, 0=Off 1=Warn 2=Act (rx7/fault_core.h) */      \
+  PARAM_ENTRY(CAT_RX7FLT, FltPrechg, FLTLVL, 0, 2, 1, 340)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltOvervolt, FLTLVL, 0, 2, 1, 341)                   \
+  PARAM_ENTRY(CAT_RX7FLT, FltHvil, FLTLVL, 0, 2, 2, 342)                       \
+  PARAM_ENTRY(CAT_RX7FLT, FltBmsLost, FLTLVL, 0, 2, 2, 343)                    \
+  PARAM_ENTRY(CAT_RX7FLT, FltCellHi, FLTLVL, 0, 2, 2, 344)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltCellLo, FLTLVL, 0, 2, 2, 345)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltBattHot, FLTLVL, 0, 2, 2, 346)                    \
+  PARAM_ENTRY(CAT_RX7FLT, FltMotHot, FLTLVL, 0, 2, 2, 347)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltInvHot, FLTLVL, 0, 2, 2, 348)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltLvFail, FLTLVL, 0, 2, 2, 349)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltIsoFault, FLTLVL, 0, 2, 2, 350)                   \
+  PARAM_ENTRY(CAT_RX7FLT, FltSocCrit, FLTLVL, 0, 2, 1, 351)                    \
+  PARAM_ENTRY(CAT_RX7FLT, FltBattCold, FLTLVL, 0, 2, 2, 352)                   \
+  PARAM_ENTRY(CAT_RX7FLT, FltImbal, FLTLVL, 0, 2, 1, 353)                      \
+  PARAM_ENTRY(CAT_RX7FLT, FltSocLow, FLTLVL, 0, 2, 1, 354)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltHotDer, FLTLVL, 0, 2, 1, 355)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltLvLow, FLTLVL, 0, 2, 1, 356)                      \
+  PARAM_ENTRY(CAT_RX7FLT, FltShunt, FLTLVL, 0, 2, 1, 357)                      \
+  PARAM_ENTRY(CAT_RX7FLT, FltContSns, FLTLVL, 0, 2, 1, 358)                    \
+  PARAM_ENTRY(CAT_RX7FLT, FltKeypad, FLTLVL, 0, 2, 1, 359)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltInvCan, FLTLVL, 0, 2, 1, 360)                     \
+  PARAM_ENTRY(CAT_RX7FLT, FltIsoLow, FLTLVL, 0, 2, 1, 361)                     \
   VALUE_ENTRY(version, VERSTR, 2000)                                           \
   VALUE_ENTRY(opmode, OPMODES, 2002)                                           \
   VALUE_ENTRY(chgtyp, CHGTYPS, 2003)                                           \
@@ -308,7 +331,14 @@
   VALUE_ENTRY(PdmDuty5, "%", 2343)                                             \
   VALUE_ENTRY(PdmDuty6, "%", 2344)                                             \
   VALUE_ENTRY(PdmDuty7, "%", 2345)                                             \
-  VALUE_ENTRY(PdmDuty8, "%", 2346)
+  VALUE_ENTRY(PdmDuty8, "%", 2346)                                             \
+  /* RX7: driver fault manager (bit tables in rx7/fault_core.h) */            \
+  VALUE_ENTRY(FltRed, "", 2400)                                               \
+  VALUE_ENTRY(FltAmber, "", 2401)                                             \
+  VALUE_ENTRY(FltRedEn, "", 2402)                                             \
+  VALUE_ENTRY(FltAmbEn, "", 2403)                                             \
+  VALUE_ENTRY(FltClrReq, ONOFF, 2404)                                         \
+  VALUE_ENTRY(FltClrState, FLTCLR, 2405)
 
 // Next value Id: 2124
 
@@ -390,6 +420,8 @@
 #define CAN12SPD "0=k125, 1=k250, 2=k500, 3=k800, 4=k1000" // RX7
 #define KPLINK "0=Init, 1=OK, 2=Lost, 3=WrongUnit" // RX7
 #define CONTCHK "0=Off, 1=On, 2=Strict" // RX7
+#define FLTLVL "0=Off, 1=Warn, 2=Act" // RX7
+#define FLTCLR "0=Idle, 1=InProgress, 2=Cleared, 3=Refused" // RX7
 #define CONTSTAT                                                               \
   "0=Off, 1=Closed, 2=Bleeding, 3=Ok, 4=NoSense, 5=Welded, 6=BusLost" // RX7
 #define TRNMODES "0=Manual, 1=Auto"
@@ -401,6 +433,7 @@
 #define CAT_TEST "Testing"
 #define CAT_COMM "Communication"
 #define CAT_RX7KP "RX7 Keypads" // RX7
+#define CAT_RX7FLT "RX7 Faults" // RX7
 #define CAT_SETUP "General Setup"
 #define CAT_CLOCK "RTC Module"
 #define CAT_HEATER "Heater Module"

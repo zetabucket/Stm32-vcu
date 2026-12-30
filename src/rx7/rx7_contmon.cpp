@@ -99,4 +99,9 @@ bool CloseAllowed() {
 
 bool OpenRequired() { return initDone && cm_open_required(&cm); }
 
+bool SenseOk() {
+  return IsaShunt() && udcAgeTicks < CM_SENSE_TIMEOUT_TICKS &&
+         idcAgeTicks < CM_SENSE_TIMEOUT_TICKS;
+}
+
 }
