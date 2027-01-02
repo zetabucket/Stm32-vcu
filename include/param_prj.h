@@ -26,7 +26,7 @@
    2. Temporary parameters (id = 0)
    3. Display values
  */
-// Next param id (increase when adding new parameter!): 157
+// Next param id (increase when adding new parameter!): 163
 /*              category     name         unit       min     max     default id
  */
 #define PARAM_LIST                                                             \
@@ -173,7 +173,7 @@
   PARAM_ENTRY(CAT_RX7KP, Kp2Addr, "", 0, 253, 128, 302)                        \
   PARAM_ENTRY(CAT_RX7KP, Kp1NameId, "", 0, 2097151, 0, 303)                    \
   PARAM_ENTRY(CAT_RX7KP, Kp2NameId, "", 0, 2097151, 0, 304)                    \
-  PARAM_ENTRY(CAT_RX7KP, KpTest, KPTEST, 0, 1, 0, 307)                         \
+  PARAM_ENTRY(CAT_RX7KP, KpDimmer, ONOFF, 0, 1, 0, 309)                        \
   /* RX7: driver fault manager, 0=Off 1=Warn 2=Act (rx7/fault_core.h) */      \
   PARAM_ENTRY(CAT_RX7FLT, FltPrechg, FLTLVL, 0, 2, 1, 340)                     \
   PARAM_ENTRY(CAT_RX7FLT, FltOvervolt, FLTLVL, 0, 2, 1, 341)                   \
@@ -197,6 +197,13 @@
   PARAM_ENTRY(CAT_RX7FLT, FltKeypad, FLTLVL, 0, 2, 1, 359)                     \
   PARAM_ENTRY(CAT_RX7FLT, FltInvCan, FLTLVL, 0, 2, 1, 360)                     \
   PARAM_ENTRY(CAT_RX7FLT, FltIsoLow, FLTLVL, 0, 2, 1, 361)                     \
+  /* RX7: MQB EPS rack bench test frames (rx7/MqbEps.h), off by default */    \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEpsTx, ONOFF, 0, 1, 0, 320)                       \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEpsCan, CAN_DEV, 0, 1, 1, 321)                    \
+  PARAM_ENTRY(CAT_MQBEPS, MqbFrames, MQBFRAMES, 0, 31, 31, 322)                \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEpsSpd, "km/h", 0, 250, 0, 323)                   \
+  PARAM_ENTRY(CAT_MQBEPS, MqbSpdRamp, "km/h/s", 1, 100, 20, 324)               \
+  PARAM_ENTRY(CAT_MQBEPS, MqbEngRpm, "rpm", 0, 8000, 800, 325)                 \
   VALUE_ENTRY(version, VERSTR, 2000)                                           \
   VALUE_ENTRY(opmode, OPMODES, 2002)                                           \
   VALUE_ENTRY(chgtyp, CHGTYPS, 2003)                                           \
@@ -312,16 +319,37 @@
   VALUE_ENTRY(Kp2Keys, "", 2304)                                              \
   VALUE_ENTRY(Kp2Bad, "", 2305)                                               \
   /* RX7: contactor watchdog */                                               \
-  VALUE_ENTRY(ContStat, CONTSTAT, 2306)                                       \
+  VALUE_ENTRY(ContStat, CONTSTAT, 2306)                                         \
+  /* RX7: CAN3 diagnostics */                                                 \
+  VALUE_ENTRY(Can3Rx, "", 2330)                                               \
+  VALUE_ENTRY(Can3Tx, "", 2331)                                               \
+  VALUE_ENTRY(Can3TxFail, "", 2332)                                           \
+  VALUE_ENTRY(Can3Mode, "", 2333)                                             \
+  VALUE_ENTRY(Can3Eflg, "", 2334)                                             \
+  VALUE_ENTRY(Can3Tec, "", 2335)                                              \
+  VALUE_ENTRY(Can3Rec, "", 2336)                                              \
+  VALUE_ENTRY(Can3LastPgn, "", 2337)                                          \
+  VALUE_ENTRY(Can3LastSa, "", 2338)                                           \
+  /* RX7: keypad 2 keys 1-8 dimmer duties sent to the dingoPDM on CAN3 */      \
+  VALUE_ENTRY(PdmDuty1, "%", 2339)                                            \
+  VALUE_ENTRY(PdmDuty2, "%", 2340)                                            \
+  VALUE_ENTRY(PdmDuty3, "%", 2341)                                             \
+  VALUE_ENTRY(PdmDuty4, "%", 2342)                                             \
+  VALUE_ENTRY(PdmDuty5, "%", 2343)                                             \
+  VALUE_ENTRY(PdmDuty6, "%", 2344)                                             \
+  VALUE_ENTRY(PdmDuty7, "%", 2345)                                             \
+  VALUE_ENTRY(PdmDuty8, "%", 2346)                                             \
   /* RX7: driver fault manager (bit tables in rx7/fault_core.h) */            \
   VALUE_ENTRY(FltRed, "", 2400)                                               \
   VALUE_ENTRY(FltAmber, "", 2401)                                             \
   VALUE_ENTRY(FltRedEn, "", 2402)                                             \
   VALUE_ENTRY(FltAmbEn, "", 2403)                                             \
   VALUE_ENTRY(FltClrReq, ONOFF, 2404)                                         \
-  VALUE_ENTRY(FltClrState, FLTCLR, 2405)
+  VALUE_ENTRY(FltClrState, FLTCLR, 2405)                                       \
+  /* RX7: MQB EPS speed actually being sent */                               \
+  VALUE_ENTRY(MqbSpdOut, "km/h", 2350)
 
-// Next value Id: 2124
+// Next value Id: 2125
 
 // Dead params
 /*
@@ -399,7 +427,6 @@
 #define CHGINT "0=Unused, 1=i3LIM, 2=Chademo, 3=CPC, 4=Foccci"
 #define CAN3SPD "0=k33.3, 1=k500, 2=k100, 3=k250" // RX7: 3=k250
 #define CAN12SPD "0=k125, 1=k250, 2=k500, 3=k800, 4=k1000" // RX7
-#define KPTEST "0=Off, 1=LedCycle" // RX7
 #define KPLINK "0=Init, 1=OK, 2=Lost, 3=WrongUnit" // RX7
 #define CONTCHK "0=Off, 1=On, 2=Strict" // RX7
 #define FLTLVL "0=Off, 1=Warn, 2=Act" // RX7
@@ -409,6 +436,9 @@
 #define TRNMODES "0=Manual, 1=Auto"
 #define CAT_AIRCON "Air Conditioning"
 #define CAN_DEV "0=CAN1, 1=CAN2"
+#define MQBFRAMES                                                              \
+  "1=KL15_3C0, 2=Speed_0FD, 4=Wheels_0B2, 8=EngRun_3BE, 16=Rpm_107, "         \
+  "31=All"
 #define CAT_THROTTLE "Throttle"
 #define CAT_POWER "Power Limit"
 #define CAT_CONTACT "Contactor Control"
@@ -427,6 +457,7 @@
 #define CAT_SHUNT "ISA Shunt Control"
 #define CAT_IOPINS "General Purpose I/O"
 #define CAT_PWM "PWM Control"
+#define CAT_MQBEPS "MQB EPS Test"
 #define MotorsAct "0=Mg1and2, 1=Mg1, 2=Mg2, 3=BlendingMG2and1"
 #define PumpOutType "0=GS450hOil, 1=TachoOut, 2=SpeedoOut"
 #define LIMITREASON                                                            \

@@ -12,6 +12,7 @@
 #include <libopencm3/stm32/f1/nvic.h>
 
 #include "CANSPI.h"
+#include "MCP2515.h"
 #include "params.h"
 
 namespace Rx7Keypads {
@@ -29,6 +30,10 @@ const uint8_t RING = 32;  // 2 keypads x 2 frames per 50 ms leaves lots of room
 Frame ring[RING];
 volatile uint8_t head = 0, tail = 0;
 volatile uint16_t overflows = 0;
+// CAN3 diagnostics, shown as spot values
+volatile uint32_t rxCount = 0;
+volatile uint32_t lastRxId = 0;
+uint32_t txCount = 0, txFail = 0;
 
 gh_keypad_t kp[2];
 CanHardware *body = nullptr;
@@ -41,9 +46,9 @@ bool Enabled() {
   return Param::GetInt(Param::KpEnable) == 1 && Param::GetInt(Param::CAN3Speed) == 3;
 }
 
-void Can3Send(uint32_t id, const uint8_t d[8]) {
+void Can3Send(uint32_t id, const uint8_t d[8], bool extended = true) {
   uCAN_MSG m;
-  m.frame.idType = dEXTENDED_CAN_MSG_ID_2_0B;
+  m.frame.idType = extended ? dEXTENDED_CAN_MSG_ID_2_0B : dSTANDARD_CAN_MSG_ID_2_0B;
   m.frame.id = id;
   m.frame.dlc = 8;
   m.frame.data0 = d[0]; m.frame.data1 = d[1]; m.frame.data2 = d[2]; m.frame.data3 = d[3];
@@ -52,7 +57,10 @@ void Can3Send(uint32_t id, const uint8_t d[8]) {
   // while we load a transmit buffer. A frame that arrives meanwhile leaves
   // the EXTI line pending and is read as soon as the interrupt is enabled.
   nvic_disable_irq(NVIC_EXTI15_10_IRQ);
-  CANSPI_Transmit(&m);
+  if (CANSPI_Transmit(&m))
+    txCount++;
+  else
+    txFail++;  // all three transmit buffers still busy
   nvic_enable_irq(NVIC_EXTI15_10_IRQ);
 }
 
@@ -78,31 +86,127 @@ void FeedbackLeds(gh_keypad_t *k) {
     gh_set_led(k, i, GH_LED_OFF, (v >> i) & 1 ? GH_LED_ON : GH_LED_OFF, GH_LED_OFF);
 }
 
-// Bench test (KpTest = 1): each new press of a key steps that key's three
-// amber LEDs through a fixed sequence, so every LED and every key can be
-// checked by hand. Keys are numbered by gh_valid() bit, LEDs left/centre/right.
-const uint8_t TEST_STEPS = 6;
-const uint8_t testPattern[TEST_STEPS][3] = {
-  {GH_LED_OFF, GH_LED_OFF, GH_LED_OFF},
-  {GH_LED_ON, GH_LED_OFF, GH_LED_OFF},     // left
-  {GH_LED_OFF, GH_LED_ON, GH_LED_OFF},     // centre
-  {GH_LED_OFF, GH_LED_OFF, GH_LED_ON},     // right
-  {GH_LED_ON, GH_LED_ON, GH_LED_ON},       // all on
-  {GH_LED_BLINK, GH_LED_BLINK, GH_LED_BLINK}, // all blinking
-};
-uint8_t testStep[2][GH_NUM_KEYS];
-uint16_t testPrev[2];
+// Dimmer (KpDimmer = 1): keypad 2 keys 1-8 each step a level 0-5 on every
+// accepted press, wrapping back to 0. Key n's level sets the PWM duty of
+// dingoPDM output n (level x 20 %) through frame 0x2E5 on CAN3 (byte n-1 =
+// duty %), and
+// the key's three LEDs show the level:
+//   0 off | 1 one solid | 2 one blinking | 3 two solid | 4 two blinking | 5 all
+// Levels start at 0 at power-up and hold if the keypad drops out. If the VCU
+// stops sending 0x2E5, the dingoPDM's CAN input timeout turns the outputs off.
+const int DIM_KEYS = 8;  // dingoPDM V7 has 8 outputs
+const uint8_t DIM_LEVELS = 6;
+uint8_t dimLevel[DIM_KEYS];
+uint8_t lastSentDuty[DIM_KEYS];
 
-void TestLeds(int n) {
-  gh_keypad_t *k = &kp[n];
-  uint16_t v = gh_valid(k);
-  uint16_t pressed = v & ~testPrev[n];  // new presses only
-  testPrev[n] = v;
-  for (int i = 0; i < GH_NUM_KEYS; i++) {
-    if ((pressed >> i) & 1)
-      testStep[n][i] = (uint8_t)((testStep[n][i] + 1) % TEST_STEPS);
-    const uint8_t *p = testPattern[testStep[n][i]];
-    gh_set_led(k, i, p[0], p[1], p[2]);
+bool DimmerOn() { return Param::GetInt(Param::KpDimmer) == 1; }
+
+void DimmerLeds(gh_keypad_t *k, int key, uint8_t level) {
+  const uint8_t B = GH_LED_BLINK, O = GH_LED_ON, X = GH_LED_OFF;
+  switch (level) {
+  case 1: gh_set_led(k, key, O, X, X); break;
+  case 2: gh_set_led(k, key, B, X, X); break;
+  case 3: gh_set_led(k, key, O, O, X); break;
+  case 4: gh_set_led(k, key, B, B, X); break;
+  case 5: gh_set_led(k, key, O, O, O); break;
+  default: gh_set_led(k, key, X, X, X); break;
+  }
+}
+
+void SendDimmer() {
+  uint8_t d[8];
+  for (int i = 0; i < DIM_KEYS; i++) {
+    d[i] = dimLevel[i] * 20;  // PWM duty for output i+1, %
+    lastSentDuty[i] = d[i];
+  }
+  Can3Send(DIMMER_FRAME_ID, d, false);
+}
+
+void UpdateDimmer() {
+  gh_keypad_t *k = &kp[1];
+  for (int i = 0; i < DIM_KEYS; i++) {
+    if (gh_take_action(k, i, 0, nowMs))
+      dimLevel[i] = (uint8_t)((dimLevel[i] + 1) % DIM_LEVELS);
+    DimmerLeds(k, i, dimLevel[i]);
+  }
+  static const Param::PARAM_NUM dutyVal[DIM_KEYS] = {
+      Param::PdmDuty1, Param::PdmDuty2, Param::PdmDuty3, Param::PdmDuty4,
+      Param::PdmDuty5, Param::PdmDuty6, Param::PdmDuty7, Param::PdmDuty8};
+  for (int i = 0; i < DIM_KEYS; i++)
+    Param::SetInt(dutyVal[i], dimLevel[i] * 20);
+}
+
+bool DimmerChanged() {
+  for (int i = 0; i < DIM_KEYS; i++)
+    if (lastSentDuty[i] != dimLevel[i] * 20)
+      return true;
+  return false;
+}
+
+// Fault clear: keypad 1 key 12, held alone for 5 s, asks the fault manager
+// to attempt a clear. Handshake through two spot values that the fault
+// manager owns (rx7_faults, IDs 2404/2405), looked up by ID so this file
+// builds with or without it:
+//   FltClrReq   (we write)  0 idle, 1 requested - held at 1 until answered
+//   FltClrState (they write) 0 Idle, 1 InProgress, 2 Cleared, 3 Refused
+// Key 12 LEDs: all three blink while waiting; then 2 s of all three solid
+// (cleared) or left + right solid (refused). No answer within 10 s, or no
+// fault manager in this build, counts as refused. This only asks: the fault
+// manager decides, and it never closes a contactor or starts anything.
+const int FC_KEY = 11;            // key 12, 0-based
+const uint32_t FC_HOLD_MS = 5000;
+const uint32_t FC_TIMEOUT_MS = 10000;
+const uint32_t FC_SHOW_MS = 2000;
+const uint32_t FLT_CLR_REQ_ID = 2404;
+const uint32_t FLT_CLR_STATE_ID = 2405;
+enum FcState { FC_IDLE, FC_WAIT, FC_SHOW_OK, FC_SHOW_REFUSED };
+FcState fcState = FC_IDLE;
+uint32_t fcSince = 0;
+Param::PARAM_NUM fcReq = Param::PARAM_INVALID;
+Param::PARAM_NUM fcAns = Param::PARAM_INVALID;
+
+void FcEnter(FcState st) {
+  fcState = st;
+  fcSince = nowMs;
+  if (st != FC_WAIT && fcReq != Param::PARAM_INVALID)
+    Param::SetInt(fcReq, 0);
+}
+
+void UpdateFaultClear() {
+  gh_keypad_t *k = &kp[0];
+  uint32_t age = nowMs - fcSince;
+  switch (fcState) {
+  case FC_IDLE:
+    if (gh_take_action(k, FC_KEY, FC_HOLD_MS, nowMs)) {
+      if (fcReq == Param::PARAM_INVALID || fcAns == Param::PARAM_INVALID) {
+        FcEnter(FC_SHOW_REFUSED);  // no fault manager in this build
+      } else {
+        Param::SetInt(fcReq, 1);
+        FcEnter(FC_WAIT);
+      }
+    }
+    break;
+  case FC_WAIT: {
+    int ans = Param::GetInt(fcAns);
+    if (ans == 2)
+      FcEnter(FC_SHOW_OK);
+    else if (ans == 3 || age > FC_TIMEOUT_MS)
+      FcEnter(FC_SHOW_REFUSED);
+    break;
+  }
+  case FC_SHOW_OK:
+  case FC_SHOW_REFUSED:
+    if (age > FC_SHOW_MS)
+      FcEnter(FC_IDLE);
+    break;
+  }
+
+  const uint8_t B = GH_LED_BLINK, O = GH_LED_ON, X = GH_LED_OFF;
+  switch (fcState) {
+  case FC_WAIT: gh_set_led(k, FC_KEY, B, B, B); break;
+  case FC_SHOW_OK: gh_set_led(k, FC_KEY, O, O, O); break;
+  case FC_SHOW_REFUSED: gh_set_led(k, FC_KEY, O, X, O); break;
+  default: break;  // normal pressed feedback
   }
 }
 
@@ -114,6 +218,28 @@ void SendBody(uint16_t keys) {
   d[2] = (k->link & 0x03) | (((k->stuck | k->err) != 0) ? 0x04 : 0);
   d[3] = bodyCounter++ & 0x0F;
   body->Send(BODY_FRAME_ID, d, 8);
+}
+
+// Read the MCP25625's mode and error registers (CAN3 interrupt masked,
+// since it shares the SPI link) and publish them with the counters.
+void PublishCan3Diag() {
+  nvic_disable_irq(NVIC_EXTI15_10_IRQ);
+  uint8_t mode = MCP2515_Read_Byte(MCP2515_CANSTAT) >> 5;  // 0 normal, 4 config
+  uint8_t eflg = MCP2515_Read_Byte(MCP2515_EFLG);
+  uint8_t tec = MCP2515_Read_Byte(MCP2515_TEC);
+  uint8_t rec = MCP2515_Read_Byte(MCP2515_REC);
+  nvic_enable_irq(NVIC_EXTI15_10_IRQ);
+  // Values are fixed point with a limited range: keep counters below 1 M
+  // and split the 29-bit ID into PGN and source address.
+  Param::SetInt(Param::Can3Rx, rxCount % 1000000);
+  Param::SetInt(Param::Can3Tx, txCount % 1000000);
+  Param::SetInt(Param::Can3TxFail, txFail % 1000000);
+  Param::SetInt(Param::Can3Mode, mode);
+  Param::SetInt(Param::Can3Eflg, eflg);
+  Param::SetInt(Param::Can3Tec, tec);
+  Param::SetInt(Param::Can3Rec, rec);
+  Param::SetInt(Param::Can3LastPgn, (lastRxId >> 8) & 0x3FFFF);
+  Param::SetInt(Param::Can3LastSa, lastRxId & 0xFF);
 }
 
 void Publish() {
@@ -136,10 +262,12 @@ void Init(CanHardware *bodyCan) {
   gh_init(&kp[0], &c1);
   gh_init(&kp[1], &c2);
   head = tail = 0;
-  for (int n = 0; n < 2; n++) {
-    testPrev[n] = 0;
-    for (int i = 0; i < GH_NUM_KEYS; i++)
-      testStep[n][i] = 0;
+  fcReq = Param::NumFromId(FLT_CLR_REQ_ID);
+  fcAns = Param::NumFromId(FLT_CLR_STATE_ID);
+  FcEnter(FC_IDLE);
+  for (int i = 0; i < DIM_KEYS; i++) {
+    dimLevel[i] = 0;
+    lastSentDuty[i] = 0xFF;
   }
   lastBodyKeys = 0xFFFF;
   active = Enabled();
@@ -147,6 +275,8 @@ void Init(CanHardware *bodyCan) {
 }
 
 void OnCan3Frame(uint32_t id, bool extended, const uint8_t data[8], uint8_t dlc) {
+  rxCount++;
+  lastRxId = id;
   if (!active || !extended)
     return;
   uint8_t next = (uint8_t)((head + 1) % RING);
@@ -175,13 +305,11 @@ void Task10Ms() {
   }
   gh_tick(&kp[0], nowMs);
   gh_tick(&kp[1], nowMs);
-  if (Param::GetInt(Param::KpTest) == 1) {
-    TestLeds(0);
-    TestLeds(1);
-  } else {
-    FeedbackLeds(&kp[0]);
-    FeedbackLeds(&kp[1]);
-  }
+  FeedbackLeds(&kp[0]);
+  FeedbackLeds(&kp[1]);
+  if (DimmerOn())
+    UpdateDimmer();  // overrides keypad 2 keys 1-8 LEDs
+  UpdateFaultClear();  // keypad 1 key 12: 5 s hold asks for a fault clear
 
   // Spread CAN3 transmits so the MCP25625's three buffers never fill:
   // each keypad gets its two LED frames every 100 ms, brightness every 1 s.
@@ -196,6 +324,10 @@ void Task10Ms() {
   default: break;
   }
 
+  // Dimmer levels to the dingoPDM on CAN3: every 50 ms, at once on change.
+  if (DimmerOn() && (slot % 5 == 4 || DimmerChanged()))
+    SendDimmer();
+
   // Keypad 2 to the PDMs: every 50 ms, and at once when a key changes.
   uint16_t keys = gh_valid(&kp[1]);
   if (body && (slot % 5 == 2 || keys != lastBodyKeys)) {
@@ -204,6 +336,8 @@ void Task10Ms() {
   }
 
   Publish();
+  if (slot % 10 == 9)
+    PublishCan3Diag();
 }
 
 gh_keypad_t *Keypad(int n) { return &kp[n ? 1 : 0]; }
